@@ -74,7 +74,7 @@ The menu shows the scenario and its numbered steps. It accepts these commands:
 | `manual` | all      | Pause while you act yourself (login, MFA...): continue on Enter, when the URL matches, or when a selector appears |
 | `wait`   | all      | Wait a few seconds                                                |
 | `title`  | all      | Show a full-screen title card (title + subtitle) for a few seconds |
-| `bubble` | all      | Show a comic-style speech bubble (`text`, `target`, `position`) for `seconds`, without doing anything else |
+| `bubble` | all      | Show a comic-style speech bubble (`text`, `target`, `target_to_skip`, `position`, `x`, `y`) for `seconds`, without doing anything else |
 
 Every step has a `hide` flag. A hidden step is executed but **cut out of the
 final video**, which is useful for login pages or credential setup. Everything
@@ -92,12 +92,29 @@ stays on screen while the question is typed and the answer streams in.
 | `bubble`          | `""`    | Bubble text (empty = no bubble). `\n` starts a new line        |
 | `bubble_target`   | `""`    | CSS selector the bubble's tail points at. Empty = a corner of the screen. Terminals: `#cur` = the cursor |
 | `bubble_position` | `auto`  | Side of the target: `auto` (above if there is room, else below, else the roomiest side), `top`, `bottom`, `left`, `right`. Without a target: `top` / `bottom` = centered, `left` = bottom-left corner, otherwise bottom-right |
+| `bubble_target_to_skip` | `0` | Number of visible elements matching `bubble_target` to skip: `2` points at the 3rd visible match. Hidden matches aren't counted. Past the last match = no target (corner) |
+| `bubble_x`        | `-1`    | X of the bubble's top-left corner, in px from the left of the window. `-1` = automatic (from target / position) |
+| `bubble_y`        | `-1`    | Y of the bubble's top-left corner, in px from the top of the window. `-1` = automatic. With a target, the tail is re-aimed from this place towards the target |
 | `bubble_seconds`  | `0`     | Extra seconds the bubble stays after the step, useful for quick steps (`click`, `goto`). If the step navigated to another page, the bubble is shown again there |
 
 ```json
 { "type": "ask", "text": "What is OVH OPCP?",
   "bubble": "We ask the oracle a question", "bubble_target": "textarea" }
 ```
+
+To place the bubble at a fixed point (for example above an input that lives in
+a VS Code webview, which a selector can't reach), give its top-left corner in
+CSS pixels of the window. A tip: take a screenshot of the recording at the
+output size and read the coordinates there.
+
+```json
+{ "type": "ask", "text": "How do I list my servers?",
+  "bubble": "We ask Shai a question", "bubble_x": 80, "bubble_y": 560,
+  "bubble_position": "bottom" }
+```
+
+Without a target, `bubble_position` still sets the decorative tail: `top` = tail
+up, anything else = tail down.
 
 Bubbles don't block clicks (`pointer-events: none`) and aren't shown on hidden
 steps. In VS Code, the tail can only point at the main window: elements inside

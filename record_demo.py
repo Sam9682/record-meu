@@ -139,8 +139,14 @@ BUBBLE_FIELDS = [
     F("bubble", "Speech bubble shown during the step (empty = none)", "str", ""),
     F("bubble_target", "Bubble: CSS selector it points at (empty = corner of the "
       "screen; terminal: #cur = the cursor)", "str", ""),
+    F("bubble_target_to_skip", "Bubble: number of matching elements to skip "
+      "(2 = point at the 3rd visible match)", "int", 0),
     F("bubble_position", "Bubble: side of the target", "choice", "auto",
       BUBBLE_POSITIONS),
+    F("bubble_x", "Bubble: X of its top-left corner (px from the left, -1 = automatic)",
+      "int", -1),
+    F("bubble_y", "Bubble: Y of its top-left corner (px from the top, -1 = automatic)",
+      "int", -1),
     F("bubble_seconds", "Bubble: extra seconds it stays after the step", "float", 0),
 ]
 ALL = set(TARGET_TYPES)
@@ -205,7 +211,11 @@ STEP_TYPES = {
         F("text", "Bubble text", "str", "Look here!"),
         F("target", "CSS selector it points at (empty = corner of the screen; "
           "terminal: #cur = the cursor)", "str", ""),
+        F("target_to_skip", "Number of matching elements to skip (2 = point at the "
+          "3rd visible match)", "int", 0),
         F("position", "Side of the target", "choice", "auto", BUBBLE_POSITIONS),
+        F("x", "X of its top-left corner (px from the left, -1 = automatic)", "int", -1),
+        F("y", "Y of its top-left corner (px from the top, -1 = automatic)", "int", -1),
         F("seconds", "Seconds on screen", "float", 4)]),
 }
 
@@ -260,13 +270,18 @@ def show_title(page, st):
 # Speech bubble: white rounded box, thick black outline, triangular tail pointing
 # at the target element. pointer-events:none so clicks go through it. Built with
 # DOM calls only (no innerHTML: VS Code enforces Trusted Types).
-BUBBLE_JS = """([text, sel, pos]) => {
+BUBBLE_JS = """([text, sel, pos, px, py, skip]) => {
   document.getElementById('__demo_bubble__')?.remove();
   const W = innerWidth, H = innerHeight, M = 16, T = 18, INK = '#111';
   let r = null;
   if (sel) {
     try {
-      const el = document.querySelector(sel);
+      // Only visible matches count (hidden duplicates would shift the index)
+      const els = [...document.querySelectorAll(sel)].filter(e => {
+        const q = e.getBoundingClientRect();
+        return q.width || q.height;
+      });
+      const el = els[Math.max(0, skip | 0)];
       const b = el && el.getBoundingClientRect();
       if (b && (b.width || b.height) && b.bottom > 0 && b.top < H) r = b;
     } catch (e) {}
@@ -315,6 +330,18 @@ BUBBLE_JS = """([text, sel, pos]) => {
       off = clamp(cy - y, 24, bh - 24);
     }
   }
+  // Explicit top-left corner (px >= 0 / py >= 0) overrides the computed one.
+  // With a target, the tail is re-aimed from the new place towards the target.
+  const fx = Number.isFinite(px) && px >= 0, fy = Number.isFinite(py) && py >= 0;
+  if (fx) x = px;
+  if (fy) y = py;
+  if ((fx || fy) && r) {
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    if (cy > y + bh) { dir = 'down'; off = clamp(cx - x, 28, bw - 28); }
+    else if (cy < y) { dir = 'up'; off = clamp(cx - x, 28, bw - 28); }
+    else if (cx > x + bw) { dir = 'right'; off = clamp(cy - y, 24, bh - 24); }
+    else { dir = 'left'; off = clamp(cy - y, 24, bh - 24); }
+  }
   d.style.left = `${Math.round(x)}px`;
   d.style.top = `${Math.round(y)}px`;
   const tail = (s, color) => {
@@ -345,10 +372,15 @@ BUBBLE_EXISTS_JS = "() => !!document.getElementById('__demo_bubble__')"
 BUBBLE_REMOVE_JS = "() => document.getElementById('__demo_bubble__')?.remove()"
 
 
-def show_bubble(page, text, target="", position="auto"):
-    """Show a speech bubble on the page (replaces the previous one). Never raises."""
+def show_bubble(page, text, target="", position="auto", x=-1, y=-1, skip=0):
+    """Show a speech bubble on the page (replaces the previous one). Never raises.
+
+    x / y >= 0 place the bubble's top-left corner at that point (CSS px of the
+    window); -1 keeps the automatic placement for that axis. skip = number of
+    visible elements matching target to skip (2 = point at the 3rd one).
+    """
     try:
-        page.evaluate(BUBBLE_JS, [text, target, position])
+        page.evaluate(BUBBLE_JS, [text, target, position, int(x), int(y), int(skip)])
     except PlaywrightError as e:
         print(f"    ! could not show the bubble: {short(e, 150)}")
 
@@ -360,10 +392,15 @@ def remove_bubble(page):
         pass
 
 
+def show_step_bubble(page, st):
+    show_bubble(page, st["bubble"], st["bubble_target"], st["bubble_position"],
+                st["bubble_x"], st["bubble_y"], st["bubble_target_to_skip"])
+
+
 def step_bubble_start(page, st):
     """Show the bubble attached to a step (if any) before the step runs."""
     if page is not None and st.get("bubble") and not st["hide"]:
-        show_bubble(page, st["bubble"], st["bubble_target"], st["bubble_position"])
+        show_step_bubble(page, st)
         return True
     return False
 
@@ -377,7 +414,7 @@ def step_bubble_end(first_page, page, st):
     if page is not None and st["bubble_seconds"] > 0:
         try:
             if not page.evaluate(BUBBLE_EXISTS_JS):
-                show_bubble(page, st["bubble"], st["bubble_target"], st["bubble_position"])
+                show_step_bubble(page, st)
         except PlaywrightError:
             pass
         page.wait_for_timeout(st["bubble_seconds"] * 1000)
@@ -388,7 +425,8 @@ def step_bubble_end(first_page, page, st):
 
 def bubble_step(page, st):
     """'bubble' step: show a bubble for st['seconds'], then remove it."""
-    show_bubble(page, st["text"], st["target"], st["position"])
+    show_bubble(page, st["text"], st["target"], st["position"], st["x"], st["y"],
+                st["target_to_skip"])
     page.wait_for_timeout(st["seconds"] * 1000)
     remove_bubble(page)
 
@@ -586,6 +624,10 @@ def describe_step(st):
         s = f'"{short(st["text"], 50)}"  ({st["seconds"]} s)'
     elif t == "bubble":
         s = f'"{short(st["text"], 50)}"' + (f' -> {st["target"]}' if st["target"] else "")
+        if st["target"] and st["target_to_skip"] > 0:
+            s += f' (#{st["target_to_skip"] + 1})'
+        if st["x"] >= 0 or st["y"] >= 0:
+            s += f'  @({st["x"] if st["x"] >= 0 else "auto"},{st["y"] if st["y"] >= 0 else "auto"})'
         s += f'  ({st["seconds"]} s)'
     else:
         s = ""
