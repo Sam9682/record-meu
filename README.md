@@ -74,11 +74,35 @@ The menu shows the scenario and its numbered steps. It accepts these commands:
 | `manual` | all      | Pause while you act yourself (login, MFA...): continue on Enter, when the URL matches, or when a selector appears |
 | `wait`   | all      | Wait a few seconds                                                |
 | `title`  | all      | Show a full-screen title card (title + subtitle) for a few seconds |
+| `bubble` | all      | Show a comic-style speech bubble (`text`, `target`, `position`) for `seconds`, without doing anything else |
 
 Every step has a `hide` flag. A hidden step is executed but **cut out of the
 final video**, which is useful for login pages or credential setup. Everything
 recorded before the first visible step is also cut, except the last second.
 Steps that don't apply to the current target type are skipped with a warning.
+
+### Speech bubbles
+
+Any step can carry a comic-style speech bubble that explains what is happening.
+The bubble appears when the step starts and disappears when it ends, so it
+stays on screen while the question is typed and the answer streams in.
+
+| Field             | Default | Description                                                   |
+|-------------------|---------|---------------------------------------------------------------|
+| `bubble`          | `""`    | Bubble text (empty = no bubble). `\n` starts a new line        |
+| `bubble_target`   | `""`    | CSS selector the bubble's tail points at. Empty = a corner of the screen. Terminals: `#cur` = the cursor |
+| `bubble_position` | `auto`  | Side of the target: `auto` (above if there is room, else below, else the roomiest side), `top`, `bottom`, `left`, `right`. Without a target: `top` / `bottom` = centered, `left` = bottom-left corner, otherwise bottom-right |
+| `bubble_seconds`  | `0`     | Extra seconds the bubble stays after the step, useful for quick steps (`click`, `goto`). If the step navigated to another page, the bubble is shown again there |
+
+```json
+{ "type": "ask", "text": "What is OVH OPCP?",
+  "bubble": "We ask the oracle a question", "bubble_target": "textarea" }
+```
+
+Bubbles don't block clicks (`pointer-events: none`) and aren't shown on hidden
+steps. In VS Code, the tail can only point at the main window: elements inside
+webviews (extension panels) live in iframes, so the bubble falls back to a
+corner. Bubble keys are only written to the scenario file when `bubble` is set.
 
 ### Example
 
@@ -91,7 +115,10 @@ Steps that don't apply to the current target type are skipped with a warning.
   "steps": [
     { "type": "manual", "message": "Log in, then press Enter", "until": "enter", "hide": true },
     { "type": "title",  "text": "Live demo", "subtitle": "Ask the oracle", "seconds": 4 },
-    { "type": "ask",    "text": "What is OVH OPCP?" }
+    { "type": "ask",    "text": "What is OVH OPCP?",
+      "bubble": "We ask the oracle", "bubble_target": "textarea" },
+    { "type": "bubble", "text": "The answer cites its sources", "target": ".message.assistant",
+      "seconds": 4 }
   ]
 }
 ```

@@ -133,6 +133,16 @@ OUTPUT_FIELDS = [
 ]
 
 HIDE = F("hide", "Hide this step in the final video", "bool", False)
+BUBBLE_POSITIONS = ["auto", "top", "bottom", "left", "right"]
+# Comic-style speech bubble shown while any step runs (empty text = no bubble)
+BUBBLE_FIELDS = [
+    F("bubble", "Speech bubble shown during the step (empty = none)", "str", ""),
+    F("bubble_target", "Bubble: CSS selector it points at (empty = corner of the "
+      "screen; terminal: #cur = the cursor)", "str", ""),
+    F("bubble_position", "Bubble: side of the target", "choice", "auto",
+      BUBBLE_POSITIONS),
+    F("bubble_seconds", "Bubble: extra seconds it stays after the step", "float", 0),
+]
 ALL = set(TARGET_TYPES)
 STEP_TYPES = {
     "ask": dict(targets=PAGES, help="Type a question in the chat box, send it, "
@@ -190,6 +200,13 @@ STEP_TYPES = {
         F("subtitle", "Subtitle (optional)", "str", ""),
         F("seconds", "Seconds on screen", "float", 4),
         F("font_size", "Title font size (px)", "int", 64)]),
+    "bubble": dict(targets=ALL, help="Comic-style speech bubble alone, shown for a few "
+                   "seconds to comment the screen", fields=[
+        F("text", "Bubble text", "str", "Look here!"),
+        F("target", "CSS selector it points at (empty = corner of the screen; "
+          "terminal: #cur = the cursor)", "str", ""),
+        F("position", "Side of the target", "choice", "auto", BUBBLE_POSITIONS),
+        F("seconds", "Seconds on screen", "float", 4)]),
 }
 
 TITLE_JS = """([text, sub, size]) => {
@@ -240,12 +257,149 @@ def show_title(page, st):
     page.evaluate("() => document.getElementById('__demo_title__')?.remove()")
 
 
+# Speech bubble: white rounded box, thick black outline, triangular tail pointing
+# at the target element. pointer-events:none so clicks go through it. Built with
+# DOM calls only (no innerHTML: VS Code enforces Trusted Types).
+BUBBLE_JS = """([text, sel, pos]) => {
+  document.getElementById('__demo_bubble__')?.remove();
+  const W = innerWidth, H = innerHeight, M = 16, T = 18, INK = '#111';
+  let r = null;
+  if (sel) {
+    try {
+      const el = document.querySelector(sel);
+      const b = el && el.getBoundingClientRect();
+      if (b && (b.width || b.height) && b.bottom > 0 && b.top < H) r = b;
+    } catch (e) {}
+  }
+  const d = document.createElement('div');
+  d.id = '__demo_bubble__';
+  d.style.cssText = 'position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none;' +
+    'box-sizing:border-box;max-width:min(460px,45vw);padding:14px 20px;background:#fff;' +
+    `color:${INK};border:3px solid ${INK};border-radius:22px;box-shadow:5px 5px 0 ${INK};` +
+    'font:bold 22px/1.3 "Comic Neue","Comic Sans MS","Chalkboard SE","Segoe Print",cursive;' +
+    'white-space:pre-wrap;text-align:left';
+  d.textContent = text;
+  document.body.appendChild(d);
+  const bw = d.offsetWidth, bh = d.offsetHeight;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  let x, y, dir, off;   // dir = direction the tail points to
+  if (!r) {             // no target: a corner, decorative tail
+    const left = pos === 'left';
+    const top = pos === 'top';
+    x = left ? M + 10 : W - bw - M - 10;
+    y = top ? M + 10 : H - bh - M - T - 10;
+    if (pos === 'bottom' || pos === 'top') x = (W - bw) / 2;
+    dir = top ? 'up' : 'down';
+    off = left ? 40 : bw - 50;
+    if (top) y += T;
+  } else {
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const room = {top: r.top, bottom: H - r.bottom, left: r.left, right: W - r.right};
+    let side = pos;
+    if (!room.hasOwnProperty(side)) {
+      if (room.top >= bh + T + M) side = 'top';
+      else if (room.bottom >= bh + T + M) side = 'bottom';
+      else side = Object.keys(room).reduce((a, b) => room[a] >= room[b] ? a : b);
+    }
+    if (side === 'top' || side === 'bottom') {
+      x = clamp(cx - bw / 2, M, W - bw - M);
+      y = side === 'top' ? r.top - T - bh : r.bottom + T;
+      y = clamp(y, M, H - bh - M);
+      dir = side === 'top' ? 'down' : 'up';
+      off = clamp(cx - x, 28, bw - 28);
+    } else {
+      x = side === 'left' ? r.left - T - bw : r.right + T;
+      x = clamp(x, M, W - bw - M);
+      y = clamp(cy - bh / 2, M, H - bh - M);
+      dir = side === 'left' ? 'right' : 'left';
+      off = clamp(cy - y, 24, bh - 24);
+    }
+  }
+  d.style.left = `${Math.round(x)}px`;
+  d.style.top = `${Math.round(y)}px`;
+  const tail = (s, color) => {
+    const t = document.createElement('div');
+    const st = t.style, clear = `${s}px solid transparent`, fill = `${s}px solid ${color}`;
+    st.position = 'absolute'; st.width = st.height = '0';
+    if (dir === 'down' || dir === 'up') {
+      st.left = `${off - 3 - s}px`; st.borderLeft = clear; st.borderRight = clear;
+      if (dir === 'down') { st.top = '100%'; st.borderTop = fill; }
+      else { st.bottom = '100%'; st.borderBottom = fill; }
+    } else {
+      st.top = `${off - 3 - s}px`; st.borderTop = clear; st.borderBottom = clear;
+      if (dir === 'right') { st.left = '100%'; st.borderLeft = fill; }
+      else { st.right = '100%'; st.borderRight = fill; }
+    }
+    d.appendChild(t);
+  };
+  tail(T + 6, INK);   // outline
+  tail(T, '#fff');    // fill, also opens the box border where the tail starts
+  const origin = {down: `${off}px 100%`, up: `${off}px 0`,
+                  right: `100% ${off}px`, left: `0 ${off}px`}[dir];
+  d.style.transformOrigin = origin;
+  d.animate([{transform: 'scale(.4)', opacity: 0}, {transform: 'scale(1.06)', opacity: 1, offset: .7},
+             {transform: 'scale(1)', opacity: 1}], {duration: 320, easing: 'ease-out'});
+}"""
+
+BUBBLE_EXISTS_JS = "() => !!document.getElementById('__demo_bubble__')"
+BUBBLE_REMOVE_JS = "() => document.getElementById('__demo_bubble__')?.remove()"
+
+
+def show_bubble(page, text, target="", position="auto"):
+    """Show a speech bubble on the page (replaces the previous one). Never raises."""
+    try:
+        page.evaluate(BUBBLE_JS, [text, target, position])
+    except PlaywrightError as e:
+        print(f"    ! could not show the bubble: {short(e, 150)}")
+
+
+def remove_bubble(page):
+    try:
+        page.evaluate(BUBBLE_REMOVE_JS)
+    except PlaywrightError:
+        pass
+
+
+def step_bubble_start(page, st):
+    """Show the bubble attached to a step (if any) before the step runs."""
+    if page is not None and st.get("bubble") and not st["hide"]:
+        show_bubble(page, st["bubble"], st["bubble_target"], st["bubble_position"])
+        return True
+    return False
+
+
+def step_bubble_end(first_page, page, st):
+    """Keep the step's bubble bubble_seconds more, then remove it.
+
+    The step may have navigated (goto, link click) or switched tab, which
+    drops the bubble: it is shown again on the current page for the extra time.
+    """
+    if page is not None and st["bubble_seconds"] > 0:
+        try:
+            if not page.evaluate(BUBBLE_EXISTS_JS):
+                show_bubble(page, st["bubble"], st["bubble_target"], st["bubble_position"])
+        except PlaywrightError:
+            pass
+        page.wait_for_timeout(st["bubble_seconds"] * 1000)
+    for pg in {id(first_page): first_page, id(page): page}.values():
+        if pg is not None:
+            remove_bubble(pg)
+
+
+def bubble_step(page, st):
+    """'bubble' step: show a bubble for st['seconds'], then remove it."""
+    show_bubble(page, st["text"], st["target"], st["position"])
+    page.wait_for_timeout(st["seconds"] * 1000)
+    remove_bubble(page)
+
+
 def target_group(target_type):
     return target_type if target_type in PAGES else "terminal"
 
 
 def step_fields(step_type):
-    return STEP_TYPES[step_type]["fields"] + [HIDE]
+    extra = [] if step_type == "bubble" else BUBBLE_FIELDS
+    return STEP_TYPES[step_type]["fields"] + extra + [HIDE]
 
 
 def new_step(step_type):
@@ -332,8 +486,13 @@ def load_scenario(path):
 def save_scenario(sc, path):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    out = copy.deepcopy(sc)
+    for st in out.get("steps", []):  # keep files short: no bubble keys when unused
+        if st.get("type") != "bubble" and not st.get("bubble"):
+            for f in BUBBLE_FIELDS:
+                st.pop(f.key, None)
     with open(path, "w", encoding="utf-8") as fh:
-        json.dump(sc, fh, indent=2, ensure_ascii=False)
+        json.dump(out, fh, indent=2, ensure_ascii=False)
 
 
 # --------------------------------------------------------------------------
@@ -425,8 +584,13 @@ def describe_step(st):
         s = f"{st['seconds']} s"
     elif t == "title":
         s = f'"{short(st["text"], 50)}"  ({st["seconds"]} s)'
+    elif t == "bubble":
+        s = f'"{short(st["text"], 50)}"' + (f' -> {st["target"]}' if st["target"] else "")
+        s += f'  ({st["seconds"]} s)'
     else:
         s = ""
+    if t != "bubble" and st.get("bubble"):
+        s += f'  [bubble: "{short(st["bubble"], 40)}"]'
     return s
 
 
@@ -699,8 +863,12 @@ def run_scenario(sc):
         print("!!! No video recorded.")
 
 
-def run_steps(sc, execute):
-    """Run every applicable step with execute(index, step); return the segments."""
+def run_steps(sc, execute, page_of=None):
+    """Run every applicable step with execute(index, step); return the segments.
+
+    page_of() returns the page currently recorded: it is used to show the
+    speech bubble attached to a step while the step runs.
+    """
     segments = []
     ttype = sc["target"]["type"]
     steps = sc["steps"]
@@ -711,10 +879,15 @@ def run_steps(sc, execute):
             tag = " (hidden)" if st["hide"] else ""
             print(f">>> [{i + 1}/{len(steps)}] {st['type']}: {describe_step(st)}{tag}")
             start = time.time()
+            first_page = page_of() if page_of else None
+            bubble = step_bubble_start(first_page, st)
             try:
                 execute(i, st)
             except PlaywrightError as e:
                 print(f"    ! error on this step, continuing: {short(e, 300)}")
+            finally:
+                if bubble:
+                    step_bubble_end(first_page, page_of(), st)
             segments.append(Segment(start, time.time(), st["hide"]))
     except KeyboardInterrupt:
         print("\n>>> Stopped by user - exporting what was recorded")
@@ -944,6 +1117,8 @@ def page_executor(sc, secrets, context, state):
             page.goto(st["url"])
         elif kind == "title":
             show_title(page, st)
+        elif kind == "bubble":
+            bubble_step(page, st)
         elif kind == "wait":
             page.wait_for_timeout(st["seconds"] * 1000)
         if state["recorded"] is not None and state["page"] is not state["recorded"]:
@@ -971,7 +1146,7 @@ def run_web(sc, secrets, raw):
                     state["page"].goto(t["url"])  # may redirect to a login page
                 except PlaywrightError as e:
                     print(f"    ! could not open {t['url']}: {short(e, 200)}")
-            segments = run_steps(sc, execute)
+            segments = run_steps(sc, execute, lambda: state["page"])
         finally:
             recorded = state["recorded"]
             video = recorded.video if recorded else None
@@ -1238,7 +1413,7 @@ def run_vscode(sc, secrets, raw):
         recorder, segments, t0 = None, [], None
         try:
             recorder = ScreencastRecorder(page, raw, o["width"], o["height"])
-            segments = run_steps(sc, execute)
+            segments = run_steps(sc, execute, lambda: state["page"])
         finally:
             if recorder:
                 recorder.stop()
@@ -1542,6 +1717,8 @@ def run_terminal(sc, secrets, raw):
                 wait_for_enter("When done:", lambda: page.wait_for_timeout(300))
             elif kind == "title":
                 show_title(page, st)
+            elif kind == "bubble":
+                bubble_step(page, st)
             elif kind == "wait":
                 page.wait_for_timeout(st["seconds"] * 1000)
 
@@ -1549,7 +1726,7 @@ def run_terminal(sc, secrets, raw):
             page.set_content(html)
             show_prompt()
             page.wait_for_timeout(1000)
-            segments = run_steps(sc, execute)
+            segments = run_steps(sc, execute, lambda: page)
         finally:
             video = page.video
             context.close()
