@@ -37,6 +37,14 @@
   },
   "steps": [
     {
+      "type": "title",
+      "text": "Olala VScode Demonstration by PSMC/OVH",
+      "subtitle": "VSCode - opensource - github",
+      "seconds": 4,
+      "font_size": 64,
+      "hide": false
+    },
+    {
       "type": "wait_for",
       "selector": ".explorer-folders-view .monaco-list-row",
       "timeout": 180,
@@ -50,7 +58,8 @@
     {
       "type": "key",
       "keys": "Control+Shift+X",
-      "hide": false
+      "hide": false,
+	  "bubble": "open the Extensions Ctrl+Shift+X", "bubble_position": "left", "bubble_seconds": 1
     },
     {
       "type": "type",
@@ -58,7 +67,8 @@
       "text": "shai-dev",
       "secret": false,
       "press_enter": true,
-      "hide": false
+      "hide": false,
+	  "bubble": "Search shai-dev extension, then install it !", "bubble_target": "textarea", "bubble_seconds": 1
     },
     {
       "type": "wait_for",
@@ -86,13 +96,9 @@
     },
     {
       "type": "ask",
-      "text": "hello",
-      "hide": false
-    },
-    {
-      "type": "ask",
-      "text": "list all files in the current folder",
-      "hide": false
+      "text": "hello, list all files in the current folder",
+      "hide": false,
+	  "bubble": "Then chat with Olala !",  "bubble_x": 50, "bubble_y": 300, "bubble_seconds": 1
     }
   ]
 }

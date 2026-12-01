@@ -73,7 +73,7 @@ The menu shows the scenario and its numbered steps. It accepts these commands:
 | `clear`  | terminal | Clear the terminal screen                                         |
 | `manual` | all      | Pause while you act yourself (login, MFA...): continue on Enter, when the URL matches, or when a selector appears |
 | `wait`   | all      | Wait a few seconds                                                |
-| `title`  | all      | Show a full-screen title card (title + subtitle) for a few seconds |
+| `title`  | all      | Show a full-screen title card (title + subtitle) for a few seconds; `typewriter: true` types the title 1 char every `typewriter_ms` ms (caret, then the subtitle fades in) |
 | `bubble` | all      | Show a comic-style speech bubble (`text`, `target`, `target_to_skip`, `position`, `x`, `y`) for `seconds`, without doing anything else |
 
 Every step has a `hide` flag. A hidden step is executed but **cut out of the
@@ -131,7 +131,8 @@ corner. Bubble keys are only written to the scenario file when `bubble` is set.
   "output": { "name": "demo", "mp4": true, "gif": true },
   "steps": [
     { "type": "manual", "message": "Log in, then press Enter", "until": "enter", "hide": true },
-    { "type": "title",  "text": "Live demo", "subtitle": "Ask the oracle", "seconds": 4 },
+    { "type": "title",  "text": "Live demo", "subtitle": "Ask the oracle", "seconds": 4,
+      "typewriter": true, "typewriter_ms": 70 },
     { "type": "ask",    "text": "What is OVH OPCP?",
       "bubble": "We ask the oracle", "bubble_target": "textarea" },
     { "type": "bubble", "text": "The answer cites its sources", "target": ".message.assistant",

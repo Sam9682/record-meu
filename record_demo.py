@@ -204,8 +204,11 @@ STEP_TYPES = {
                   "for a few seconds (recorded in the video)", fields=[
         F("text", "Title", "str", "Hello ! Demonstration of OpenStack"),
         F("subtitle", "Subtitle (optional)", "str", ""),
-        F("seconds", "Seconds on screen", "float", 4),
-        F("font_size", "Title font size (px)", "int", 64)]),
+        F("seconds", "Seconds on screen (after the typing, if any)", "float", 4),
+        F("font_size", "Title font size (px)", "int", 64),
+        F("typewriter", "Type the title 1 char at a time, as if someone typed it",
+          "bool", False),
+        F("typewriter_ms", "Typewriter: delay per character (ms)", "int", 70)]),
     "bubble": dict(targets=ALL, help="Comic-style speech bubble alone, shown for a few "
                    "seconds to comment the screen", fields=[
         F("text", "Bubble text", "str", "Look here!"),
@@ -219,7 +222,11 @@ STEP_TYPES = {
         F("seconds", "Seconds on screen", "float", 4)]),
 }
 
-TITLE_JS = """([text, sub, size]) => {
+# Title card. With ms > 0 (typewriter), the title is typed 1 char every ms with
+# a blinking caret, then the subtitle fades in; the promise resolves once the
+# typing is over. The untyped rest stays in the layout (transparent), so the
+# centered text does not move while it grows. DOM calls only (Trusted Types).
+TITLE_JS = """([text, sub, size, ms]) => new Promise(done => {
   const d = document.createElement('div');
   d.id = '__demo_title__';
   d.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;' +
@@ -227,17 +234,47 @@ TITLE_JS = """([text, sub, size]) => {
     'background:#0b1f3a;color:#fff;text-align:center;padding:40px;' +
     'font-family:"Segoe UI",Arial,sans-serif';
   const h = document.createElement('div');
-  h.textContent = text;
   h.style.cssText = `font-size:${size}px;font-weight:800;line-height:1.2`;
   d.appendChild(h);
+  let s = null;
   if (sub) {
-    const s = document.createElement('div');
+    s = document.createElement('div');
     s.textContent = sub;
     s.style.cssText = `font-size:${Math.round(size * 0.45)}px;opacity:.8`;
     d.appendChild(s);
   }
+  if (!(ms > 0)) {
+    h.textContent = text;
+    document.body.appendChild(d);
+    return done();
+  }
+  const typed = document.createElement('span');
+  const caret = document.createElement('span');
+  const rest = document.createElement('span');
+  caret.style.cssText = 'display:inline-block;width:.06em;height:1em;' +
+    'margin-right:-.06em;background:#fff;vertical-align:-.1em';
+  rest.style.color = 'transparent';
+  rest.textContent = text;
+  h.append(typed, caret, rest);
+  if (s) { s.style.opacity = '0'; s.style.transition = 'opacity .6s'; }
   document.body.appendChild(d);
-}"""
+  const chars = Array.from(text);   // keep emoji / accents in one piece
+  let i = 0, on = true;
+  const blink = setInterval(() => {
+    if (!d.isConnected) return clearInterval(blink);
+    on = !on; caret.style.opacity = on ? '1' : '0';
+  }, 500);
+  (function tick() {
+    if (i >= chars.length) {
+      if (s) s.style.opacity = '.8';
+      return done();
+    }
+    i++;
+    typed.textContent = chars.slice(0, i).join('');
+    rest.textContent = chars.slice(i).join('');
+    setTimeout(tick, ms);
+  })();
+})"""
 
 
 SCROLL_JS = """([sel, ms]) => new Promise(done => {
@@ -261,8 +298,10 @@ SCROLL_JS = """([sel, ms]) => new Promise(done => {
 
 
 def show_title(page, st):
-    """Cover the page with a title card for st['seconds'], then remove it."""
-    page.evaluate(TITLE_JS, [st["text"], st["subtitle"], st["font_size"]])
+    """Cover the page with a title card (typed char by char when
+    st['typewriter']), keep it st['seconds'], then remove it."""
+    ms = st["typewriter_ms"] if st.get("typewriter") else 0
+    page.evaluate(TITLE_JS, [st["text"], st["subtitle"], st["font_size"], ms])
     page.wait_for_timeout(st["seconds"] * 1000)
     page.evaluate("() => document.getElementById('__demo_title__')?.remove()")
 
@@ -622,6 +661,8 @@ def describe_step(st):
         s = f"{st['seconds']} s"
     elif t == "title":
         s = f'"{short(st["text"], 50)}"  ({st["seconds"]} s)'
+        if st.get("typewriter"):
+            s += f'  [typewriter {st["typewriter_ms"]} ms/char]'
     elif t == "bubble":
         s = f'"{short(st["text"], 50)}"' + (f' -> {st["target"]}' if st["target"] else "")
         if st["target"] and st["target_to_skip"] > 0:
@@ -810,7 +851,10 @@ def menu(path):
 # --------------------------------------------------------------------------
 # Run helpers
 # --------------------------------------------------------------------------
-Segment = namedtuple("Segment", "start end hidden")
+Segment = namedtuple("Segment", "start end hidden kind")
+# a title card needs no lead-in, but the overlay takes a moment to reach the
+# recording: cut this much after the title step starts
+TITLE_RENDER_LAG = 0.3
 
 
 def collect_secrets(sc):
@@ -860,13 +904,16 @@ def launch_browser(p, sc):
 
 def compute_cuts(t0, segments):
     """Video intervals (s, relative to the recording start) to remove:
-    everything before the first visible step (except 1 s) + hidden steps."""
+    everything before the first visible step (except 1 s of lead-in, or none
+    when it is a title card, so the video starts on it) + hidden steps."""
     visible = [s for s in segments if not s.hidden]
     if not visible:
         return []
     cuts = []
     first = visible[0].start - t0
-    if first > 1:
+    if visible[0].kind == "title":
+        cuts.append((0.0, first + TITLE_RENDER_LAG))
+    elif first > 1:
         cuts.append((0.0, first - 1))
     cuts += [(max(s.start - t0, 0.0), s.end - t0) for s in segments if s.hidden]
     cuts = sorted((a, b) for a, b in cuts if b > a)
@@ -930,7 +977,7 @@ def run_steps(sc, execute, page_of=None):
             finally:
                 if bubble:
                     step_bubble_end(first_page, page_of(), st)
-            segments.append(Segment(start, time.time(), st["hide"]))
+            segments.append(Segment(start, time.time(), st["hide"], st["type"]))
     except KeyboardInterrupt:
         print("\n>>> Stopped by user - exporting what was recorded")
     except TimeoutError as e:
@@ -1361,15 +1408,24 @@ def launch_vscode(p, sc):
 
 
 def resize_window(page, width, height):
-    """Best effort: give the window the size of the video (sharpest result)."""
+    """Best effort: make the window content exactly the size of the video, so
+    the recording fills the frame (no black bars) and stays sharp.
+
+    VS Code's Electron does not implement Browser.getWindowForTarget, but it
+    lets the page resize its own window. Whether resizeTo() sizes the content
+    or the outer window depends on the platform: measure and correct."""
     try:
-        cdp = page.context.new_cdp_session(page)
-        win = cdp.send("Browser.getWindowForTarget")["windowId"]
-        cdp.send("Browser.setWindowBounds", {"windowId": win,
-                                             "bounds": {"windowState": "normal"}})
-        cdp.send("Browser.setWindowBounds", {"windowId": win, "bounds": {
-            "left": 40, "top": 40, "width": width, "height": height}})
-        cdp.detach()
+        page.evaluate("() => window.moveTo(40, 40)")
+        ask = [width, height]
+        for _ in range(3):
+            page.evaluate("([w, h]) => window.resizeTo(w, h)", ask)
+            page.wait_for_timeout(300)
+            got = page.evaluate("() => [innerWidth, innerHeight]")
+            if got == [width, height]:
+                return
+            ask = [a + t - g for a, t, g in zip(ask, (width, height), got)]
+        print(f"    ! VS Code window content is {got[0]}x{got[1]} instead of "
+              f"{width}x{height} (screen too small?): the video will have bars")
     except PlaywrightError as e:
         print(f"    ! could not resize the VS Code window: {short(e, 150)}")
 
@@ -1812,8 +1868,13 @@ def convert(webm, cuts, out, name):
     quiet = ["-hide_banner", "-loglevel", "error"]
     done = []
     if out["mp4"]:  # best for LinkedIn: autoplays, sharp, small
-        subprocess.run([ffmpeg, *quiet, "-y", "-i", str(webm), "-vf", base,
-                        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "23",
+        # the raw video is full-range (JPEG) colour: convert it to the standard
+        # TV range most players and sites expect, and put the index first so
+        # playback starts at once (web, LinkedIn)
+        subprocess.run([ffmpeg, *quiet, "-y", "-i", str(webm), "-vf",
+                        f"{base},scale=out_range=tv,format=yuv420p",
+                        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-color_range", "tv",
+                        "-crf", "23", "-movflags", "+faststart",
                         f"{name}.mp4"], check=True)
         done.append(f"{name}.mp4")
     if out["gif"]:
