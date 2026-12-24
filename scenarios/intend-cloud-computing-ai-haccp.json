@@ -36,7 +36,7 @@
     "gif_fps": 10,
     "gif_width": 960,
     "delete_raw": true,
-    "browser_path": "/snap/bin/chromium"
+    "browser_path": "/snap/chromium/current/usr/lib/chromium-browser/chrome"
   },
   "steps": [
     {
