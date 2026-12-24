@@ -122,6 +122,9 @@ OUTPUT_FIELDS = [
     F("width", "Video width (px)", "int", 1280),
     F("height", "Video height (px)", "int", 720),
     F("mp4", "Export MP4", "bool", True),
+    F("music", "Background music file for the MP4 (relative to this script; "
+      "empty = none). Looped, faded out at the end", "str", ""),
+    F("music_volume", "Background music volume (1.0 = original)", "float", 0.25),
     F("gif", "Export GIF", "bool", True),
     F("gif_speed", "GIF speed factor", "float", 2.0),
     F("gif_fps", "GIF frames per second", "int", 10),
@@ -1872,6 +1875,39 @@ def find_ffmpeg():
         return None
 
 
+def add_music(ffmpeg, mp4, music, volume, fade=2.0):
+    """Mix a looped music track into the MP4 (video is copied, not re-encoded).
+    The music fades out over the last `fade` seconds. On any problem the MP4
+    is left without sound."""
+    track = Path(music)
+    if not track.is_absolute():
+        track = SCRIPT_DIR / track
+    if not track.is_file():
+        print(f"!!! Music file not found: {track} - MP4 left without sound")
+        return
+    probe = subprocess.run([ffmpeg, "-hide_banner", "-i", str(mp4)],
+                           capture_output=True, text=True)
+    m = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", probe.stderr)
+    if not m:
+        print("!!! Could not read the video length - MP4 left without sound")
+        return
+    length = int(m[1]) * 3600 + int(m[2]) * 60 + float(m[3])
+    start = max(0.0, length - fade)
+    tmp = mp4.with_name(mp4.stem + "_music.mp4")
+    try:
+        subprocess.run([ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+                        "-i", str(mp4), "-stream_loop", "-1", "-i", str(track),
+                        "-filter:a", f"volume={volume},afade=t=out:st={start:.2f}:d={fade}",
+                        "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac",
+                        "-b:a", "192k", "-t", f"{length:.2f}", "-movflags", "+faststart",
+                        str(tmp)], check=True)
+        tmp.replace(mp4)
+        print(f"    music added: {track.name}")
+    except subprocess.CalledProcessError:
+        tmp.unlink(missing_ok=True)
+        print("!!! ffmpeg could not add the music - MP4 left without sound")
+
+
 def convert(webm, cuts, out, name):
     ffmpeg = find_ffmpeg()
     if not ffmpeg:
@@ -1897,6 +1933,8 @@ def convert(webm, cuts, out, name):
                         "-crf", "23", "-movflags", "+faststart",
                         f"{name}.mp4"], check=True)
         done.append(f"{name}.mp4")
+        if out.get("music"):
+            add_music(ffmpeg, Path(f"{name}.mp4"), out["music"], out["music_volume"])
     if out["gif"]:
         filters = (f"{base},setpts=PTS/{out['gif_speed']},fps={out['gif_fps']},"
                    f"scale={out['gif_width']}:-1:flags=lanczos")

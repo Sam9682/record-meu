@@ -159,7 +159,9 @@ read), `max_wait_per_answer` and `answer_stable_for` (web: an answer is
 complete once it has stopped changing for this long), `manual_timeout`
 (0 = wait forever).
 
-**Output:** `name`, `width` / `height`, `mp4`, `gif`, `gif_speed`, `gif_fps`,
+**Output:** `name`, `width` / `height`, `mp4`, `music` (audio file mixed into
+the MP4: looped, faded out at the end, path relative to the script; empty means
+no sound), `music_volume` (default 0.25), `gif`, `gif_speed`, `gif_fps`,
 `gif_width`, `delete_raw` (delete the raw `.webm`, which may still show the
 hidden steps), `browser_path` (empty means use Playwright's own Chromium).
 
