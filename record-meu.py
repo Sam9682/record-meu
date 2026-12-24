@@ -886,19 +886,39 @@ def wait_for_enter(message, idle):
         idle()
 
 
-def launch_browser(p, sc):
-    o = sc["output"]
-    kwargs = {"headless": HEADLESS}
+HIDE_WEBDRIVER_SCRIPT = (
+    "Object.defineProperty(navigator, 'webdriver', {get: () => undefined});"
+)
+
+
+def browser_launch_kwargs(o):
+    """Arguments for chromium.launch, without automation signals."""
+    kwargs = {
+        "headless": HEADLESS,
+        "ignore_default_args": ["--enable-automation"],
+        "args": ["--disable-blink-features=AutomationControlled"],
+    }
     if o["browser_path"] and Path(o["browser_path"]).exists():
         kwargs["executable_path"] = o["browser_path"]
-    browser = p.chromium.launch(**kwargs)
+    return kwargs
+
+
+def context_kwargs(sc):
+    """Arguments for browser.new_context."""
+    o = sc["output"]
     viewport = {"width": o["width"], "height": o["height"]}
-    context = browser.new_context(
-        viewport=viewport,
-        record_video_dir=str(VIDEO_DIR),
-        record_video_size=viewport,
-        ignore_https_errors=bool(sc["target"].get("ignore_https_errors", True)),
-    )
+    return {
+        "viewport": viewport,
+        "record_video_dir": str(VIDEO_DIR),
+        "record_video_size": viewport,
+        "ignore_https_errors": bool(sc["target"].get("ignore_https_errors", True)),
+    }
+
+
+def launch_browser(p, sc):
+    browser = p.chromium.launch(**browser_launch_kwargs(sc["output"]))
+    context = browser.new_context(**context_kwargs(sc))
+    context.add_init_script(HIDE_WEBDRIVER_SCRIPT)
     return browser, context
 
 
