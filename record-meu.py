@@ -19,9 +19,9 @@ Setup
     playwright install chromium             # only if no local Chromium (see browser_path)
 
 Run
-    python record_demo.py                       # menu on scenarios/oracle.json
-    python record_demo.py scenarios/x.json      # menu on another scenario
-    python record_demo.py scenarios/x.json --run   # record directly, no menu
+    python record-meu.py                       # menu on scenarios/oracle.json
+    python record-meu.py scenarios/x.json      # menu on another scenario
+    python record-meu.py scenarios/x.json --run   # record directly, no menu
 """
 import argparse
 import base64
@@ -1893,9 +1893,81 @@ def convert(webm, cuts, out, name):
     print("Done: " + (", ".join(done) if done else f"raw video only: {webm}"))
 
 
+def _help_fields(fields, indent="    "):
+    """One line per scenario field: key (type, default) + description."""
+    lines = []
+    for f in fields:
+        kind = "one of " + "|".join(f.choices) if f.kind == "choice" else f.kind
+        if f.kind == "list":
+            kind = "list of strings"
+        lines.append(f'{indent}{f.key} ({kind}, default: {json.dumps(f.default)})')
+        lines.append(f"{indent}    {f.label}")
+    return lines
+
+
+def scenario_help():
+    """Help text describing the scenario file format, built from the schema."""
+    out = [
+        "scenario file format (JSON):",
+        "  {",
+        '    "target": { "type": "web|vscode|powershell|bash", ... },',
+        '    "timing": { ... },',
+        '    "output": { ... },',
+        '    "steps":  [ { "type": "ask", ... }, ... ]',
+        "  }",
+        "  Missing keys take their default value, so a scenario only needs the",
+        "  fields it changes. Edit it by hand or with the interactive menu.",
+        "",
+        "TARGET (target.type, then the options of that type):",
+    ]
+    for ttype, fields in TARGET_FIELDS.items():
+        title = "powershell / bash" if ttype == "terminal" else ttype
+        out.append(f"  [{title}]")
+        out += _help_fields(fields, "    ")
+    out += ["", "TIMING (\"timing\" object):"]
+    out += _help_fields(TIMING_FIELDS, "  ")
+    out += ["", "OUTPUT (\"output\" object):"]
+    out += _help_fields(OUTPUT_FIELDS, "  ")
+    out += ["", "STEPS (\"steps\" list, played in order; \"type\" selects the step):"]
+    for name, spec in STEP_TYPES.items():
+        targets = "all targets" if set(spec["targets"]) == ALL else \
+            ", ".join(t for t in TARGET_TYPES if t in spec["targets"])
+        out.append(f"  \"{name}\"  [{targets}]")
+        out.append(f"    {spec['help']}")
+        out += _help_fields(spec["fields"], "      ")
+    out += ["", "OPTIONS COMMON TO EVERY STEP:"]
+    out += _help_fields([HIDE], "  ")
+    out.append("  Speech bubble (shown while the step runs, not on hidden steps):")
+    out += _help_fields(BUBBLE_FIELDS, "    ")
+    out += [
+        "",
+        "Secrets (type steps with secret: true, and secret steps) are asked in the",
+        "console before recording and are never saved in the scenario.",
+        "",
+        "example:",
+        '  {"target": {"type": "web", "url": "https://example.com/chat"},',
+        '   "output": {"name": "demo", "gif": false},',
+        '   "steps": [',
+        '     {"type": "manual", "message": "Log in, then press Enter", "hide": true},',
+        '     {"type": "title", "text": "Live demo", "seconds": 4},',
+        '     {"type": "ask", "text": "What is OVH OPCP?",',
+        '      "bubble": "We ask the oracle", "bubble_target": "textarea"}]}',
+        "",
+        "examples:",
+        "  python record-meu.py                      menu on scenarios/oracle.json",
+        "  python record-meu.py scenarios/x.json     menu on another scenario",
+        "  python record-meu.py scenarios/x.json --run   record directly, no menu",
+    ]
+    return "\n".join(out)
+
+
 def main():
     global HEADLESS
-    ap = argparse.ArgumentParser(description="Automate and record a web or terminal demo.")
+    ap = argparse.ArgumentParser(
+        description="Automate and record a web, VS Code or terminal demo from a "
+                    "JSON scenario, then export it as MP4 and/or GIF.",
+        epilog=scenario_help(),
+        formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("scenario", nargs="?", default=str(DEFAULT_SCENARIO),
                     help="scenario JSON file (default: scenarios/oracle.json)")
     ap.add_argument("--run", action="store_true", help="record directly, without the menu")

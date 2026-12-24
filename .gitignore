@@ -21,6 +21,7 @@ videos/
 # Editor / OS
 .vscode/
 .idea/
+.kiro/
 *.swp
 .DS_Store
 Thumbs.db

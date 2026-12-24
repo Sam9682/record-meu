@@ -1,0 +1,31 @@
+{
+  "session_id": "8cc4bc4e-1df1-44c9-8b25-4beda1b42ef5",
+  "name": "create a new scenario called \"it-post-IHM-ai-haccp\" that wil…",
+  "created_at": "2026-12-22T18:22:26.810384594Z",
+  "updated_at": "2026-12-22T18:22:26.810384994Z",
+  "trace": [
+    {
+      "role": "user",
+      "content": "create a new scenario called \"it-post-IHM-ai-haccp\" that will open browser, call chatgpt.com, then type \"@ai-haccp liste les temératures enregistrées\", then instruct a new command \"la temérature du frigo 1 est de 3° actuellement\""
+    },
+    {
+      "role": "assistant",
+      "reasoning_content": "We need to create a new scenario file. The repository is a tool \"record-meu\". Let's explore the repo.",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bb48a145cbc15893",
+          "type": "function",
+          "function": {
+            "name": "ls",
+            "arguments": "{\"directory\": \".\", \"recursive\": true, \"max_files\": 200, \"show_hidden\": false}"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "content": "README.md\nrecord_demo.py\nrequirements.txt\nscenarios/\nopcp-documentation-augmented-olala.json\nopcp-explorer-alala-oracle.json\nopenstack-bash-opcp-simulator.json\nopenstack-powershell.json\nvscode-shai-olala.json\nvscode-demo-profile/\ndata/\nCache/\nCache_Data/\ndata_0\ndata_1\ndata_2\ndata_3\nf_000001\nf_000002\nindex\nNo_Vary_Search/\njournal.baj\nsnapshot.baf\nCachedConfigurations/\ndefaults/\n__default__profile__-configurationDefaultsOverrides/\nconfiguration.json\nfolder/\n50f02c1d/\nconfiguration.json\nCachedData/\n7baac39ec3ca969dab74ac12c097f6a486e46593/\nchrome/\njs/\n18a0fcefa7bb0b9b_0\n2740448facfc4595_0\n2ab58fc2b62da727_0\n425932ad5ee82b42_0\n48c70ce474ac98cf_0\n53755a3fb06a4cfd_0\n88ed07673db6b848_0\n91d37c63f1f7bb8a_0\naf6b8c126bfdf8ea_0\nbadba10548f9eafd_0\nc9637e452dcc2ed7_0\nc9fda2e4d620f015_0\ncd0ee6a7bff1779a_0\ncf167f2fc6bf57a4_0\nd2a26d390314c392_0\nd2f2aac47925cc46_0\nd5e9d8b832645466_0\ndba62d26eb063ccb_0\nindex\nindex-dir/\nthe-real-index\nwasm/\nindex\nindex-dir/\nthe-real-index\nCachedProfilesData/\n__default__profile__/\nextensions.builtin.cache\nextensions.builtin.en.cache\nextensions.user.en.cache\nCode Cache/\nelectron-preload/\n4F7D6D67815EFB87143BF35C8DD67C393BC3888FAA24A1C76556F060B30D4247-67A64C46445250C0C0E1103FCA3290FE88811449B7F10FD5FBBE5AA8F3AC1EB2.cache\njs/\nindex\nindex-dir/\nthe-real-index\nwasm/\nindex\nindex-dir/\nthe-real-index\nCookies\nCrashpad/\nmetadata\nsettings.dat\nDIPS\nDIPS-wal\nDawnGraphiteCache/\ndata_0\ndata_1\ndata_2\ndata_3\nindex\nDawnWebGPUCache/\ndata_0\ndata_1\ndata_2\ndata_3\nindex\nDevToolsActivePort\nGPUCache/\ndata_0\ndata_1\ndata_2\ndata_3\nindex\nLocal State\nLocal Storage/\nleveldb/\n000003.log\nCURRENT\nLOCK\nLOG\nLOG.old\nMANIFEST-000001\nNetwork/\nCookies\nCookies-journal\nNetwork Persistent State\nNetworkDataMigrated\nTransportSecurity\nTrust Tokens\nTrust Tokens-journal\nNetwork Persistent State\nPreferences\nService Worker/\nDatabase/\n000003.log\nCURRENT\nLOCK\nLOG\nMANIFEST-000001\nScriptCache/\n2cc80dabc69f58b6_0\n4cb013792b196a35_0\nindex\nindex-dir/\nthe-real-index\nSession Storage/\n000003.log\nCURRENT\nLOCK\nLOG\nLOG.old\nMANIFEST-000001\nShared Dictionary/\ncache/\nindex\nindex-dir/\nthe-real-index\ndb\ndb-journal\nSharedStorage\nTrust Tokens\nUser/\nHistory/\n-5250e5ce/\nentries.json\nkDv0.json\nchatLanguageModels.json\nglobalStorage/\nstate.vscdb\nstate.vscdb.backup\nstorage.json\nvscode.git/\naskpass/\n70789581cae28aa7/\naskpass-empty.sh\naskpass-main.js\naskpass.sh\nssh-askpass-empty.sh\nssh-askpass.sh\nsettings.json\nworkspaceStorage/\n491399e608def8075f6f7b77d4887bfd/\nstate.vscdb\nstate.vscdb.backup\nworkspace.json\nWebStorage/\nQuotaManager\nQuotaManager-journal\ncode.lock\nlanguagepacks.json\nlogs/\n20261127T153739/\neditSessions.log\nmain.log\nmcpGateway.log\nnetwork-shared.log\nremoteTunnelService.log\nsharedprocess.log\ntelemetry.log\nterminal.log\nuserDataSync.log\nwindow1/\nexthost/\nextHostTelemetry.log\nexthost.log\nvscode.github-authentication/\nGitHub Authentication.log\nfileWatcher.log\nnetwork.log\nnotebook.rendering.log\noutput_20261127T153749/\ntasks.log\nrenderer.log\n\n... (output truncated, showing first 200 files)",
+      "tool_call_id": "chatcmpl-tool-bb48a145cbc15893"
+    }
+  ]
+}

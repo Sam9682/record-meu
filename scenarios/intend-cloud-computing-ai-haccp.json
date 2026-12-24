@@ -1,0 +1,123 @@
+{
+  "target": {
+    "type": "web",
+    "url": "https://chatgpt.com/",
+    "answer_selector": "[data-message-author-role='assistant']",
+    "ignore_https_errors": false,
+    "input_selectors": [
+      "#prompt-textarea",
+      "textarea",
+      "[contenteditable=true]"
+    ],
+    "send_selector": "button[data-testid='send-button']",
+    "cwd": ".",
+    "prompt": "",
+    "title": "",
+    "font_size": 16,
+    "shell_exe": "auto",
+    "wsl_distro": "",
+    "user": "",
+    "load_profile": false
+  },
+  "timing": {
+    "typing_delay_ms": 45,
+    "pause_after_step": 3,
+    "max_wait_per_answer": 120,
+    "answer_stable_for": 4,
+    "manual_timeout": 900
+  },
+  "output": {
+    "name": "intend-cloud-computing-ai-haccp",
+    "width": 1280,
+    "height": 720,
+    "mp4": true,
+    "gif": true,
+    "gif_speed": 2.0,
+    "gif_fps": 10,
+    "gif_width": 960,
+    "delete_raw": true,
+    "browser_path": "/snap/bin/chromium"
+  },
+  "steps": [
+    {
+      "type": "manual",
+      "message": "Connecte-toi à ChatGPT si besoin et autorise le micro, puis appuie sur Entrée ici",
+      "until": "enter",
+      "value": "",
+      "hide": true
+    },
+    {
+      "type": "title",
+      "text": "AI HACCP : la voix et le cloud",
+      "subtitle": "ChatGPT + Intend Cloud Computing AI HACCP",
+      "seconds": 4,
+      "font_size": 64,
+      "typewriter": false,
+      "typewriter_ms": 70,
+      "hide": false
+    },
+    {
+      "type": "manual",
+      "message": "QUESTION 1 (voix) : clique sur le micro de ChatGPT, dis « Liste les températures enregistrées », valide la dictée (coche), puis appuie sur Entrée ici",
+      "until": "enter",
+      "value": "",
+      "bubble": "Question 1, à la voix",
+      "bubble_target": "#prompt-textarea",
+      "hide": false
+    },
+    {
+      "type": "click",
+      "selector": "button[data-testid='send-button']",
+      "wait_answer": true,
+      "hide": false
+    },
+    {
+      "type": "manual",
+      "message": "QUESTION 2 (voix) : clique sur le micro, dis « La température du frigo 1 est 3 degrés actuellement », valide la dictée, puis appuie sur Entrée ici",
+      "until": "enter",
+      "value": "",
+      "bubble": "Question 2, à la voix",
+      "bubble_target": "#prompt-textarea",
+      "hide": false
+    },
+    {
+      "type": "click",
+      "selector": "button[data-testid='send-button']",
+      "wait_answer": true,
+      "hide": false
+    },
+    {
+      "type": "wait",
+      "seconds": 3,
+      "hide": false
+    },
+    {
+      "type": "goto",
+      "url": "https://agentic-ai-plateform.com/admin/ai-haccp",
+      "hide": false
+    },
+    {
+      "type": "manual",
+      "message": "Saisis les credentials si la page de login s'affiche, puis appuie sur Entrée ici",
+      "until": "enter",
+      "value": "",
+      "hide": true
+    },
+    {
+      "type": "wait",
+      "seconds": 2,
+      "hide": false
+    },
+    {
+      "type": "click",
+      "selector": "text=/relev(é|e) des temp(é|e)ratures/i",
+      "wait_answer": true,
+      "hide": false
+    },
+    {
+      "type": "wait",
+      "seconds": 4,
+      "hide": false
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # record-meu: scripted demo recorder
 
-`record_demo.py` plays a scripted demo, records it, and exports a ready-to-share
+`record-meu.py` plays a scripted demo, records it, and exports a ready-to-share
 **MP4** and/or **GIF**, for example for a LinkedIn post. It can drive:
 
 | Target       | What is recorded                                                   |
@@ -28,9 +28,9 @@ finds neither, it keeps the raw `.webm` recording.
 ## Usage
 
 ```bash
-python record_demo.py                                  # interactive menu on scenarios/oracle.json
-python record_demo.py scenarios/openstack-powershell.json   # menu on another scenario
-python record_demo.py scenarios/openstack-powershell.json --run   # record directly, no menu
+python record-meu.py                                  # interactive menu on scenarios/oracle.json
+python record-meu.py scenarios/openstack-powershell.json   # menu on another scenario
+python record-meu.py scenarios/openstack-powershell.json --run   # record directly, no menu
 ```
 
 Videos go to `videos/<name>_<YYYY-MM-DD_HH-MM-SS>.mp4` / `.gif`, so each run
