@@ -3,3 +3,6 @@ playwright>=1.40
 
 # Optional: bundled ffmpeg binary, used only when ffmpeg is not on PATH
 imageio-ffmpeg>=0.4
+
+# Optional: offline text to speech for step narration (voices download on first use)
+piper-tts>=1.3

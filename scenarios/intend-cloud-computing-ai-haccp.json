@@ -20,11 +20,11 @@
     "load_profile": false
   },
   "timing": {
-    "typing_delay_ms": 45,
-    "pause_after_step": 3,
-    "max_wait_per_answer": 120,
+    "typing_delay_ms": 30,
+    "pause_after_step": 1,
+    "max_wait_per_answer": 30,
     "answer_stable_for": 4,
-    "manual_timeout": 900
+    "manual_timeout": 30
   },
   "output": {
     "name": "intend-cloud-computing-ai-haccp",
@@ -36,7 +36,10 @@
     "gif_fps": 10,
     "gif_width": 960,
     "delete_raw": true,
-    "browser_path": "/snap/chromium/current/usr/lib/chromium-browser/chrome"
+    "browser_path": "/snap/chromium/current/usr/lib/chromium-browser/chrome",
+    "music": "music/maksym_dudchyk-smile-in-autumn-instrumental-piano-background-music-for-video-30-sec-404799.mp3", 
+    "music_loop": true,
+    "music_volume": 0.30
   },
   "steps": [
     {
@@ -50,6 +53,9 @@
       "type": "title",
       "text": "AI HACCP : la voix et le cloud",
       "subtitle": "ChatGPT + Intend Cloud Computing AI HACCP",
+      "speech": "La fin des IHM dans l'informatique, remplacées par de Agent IA et la voix", 
+      "speech_language": "fr-FR",
+      "speech_voice": "female",
       "seconds": 4,
       "font_size": 64,
       "typewriter": false,
@@ -57,12 +63,17 @@
       "hide": false
     },
     {
-      "type": "manual",
-      "message": "QUESTION 1 (voix) : clique sur le micro de ChatGPT, dis « Liste les températures enregistrées », valide la dictée (coche), puis appuie sur Entrée ici",
-      "until": "enter",
-      "value": "",
-      "bubble": "Question 1, à la voix",
-      "bubble_target": "#prompt-textarea",
+      "type": "type",
+      "selector": "textarea",
+      "text": "Liste les températures enregistrées dans ai-haccp",
+      "bubble": "Questionne chatgpt à la voix: « Liste les températures enregistrées dans ai-haccp»",
+      "bubble_target": "div.ProseMirror[role='textbox']",
+      "bubble_position": "auto",
+      "secret": false,
+      "press_enter": false,
+      "speech": "Liste les températures enregistrées dans HACCP", 
+      "speech_language": "fr-FR",
+      "speech_voice": "female",
       "hide": false
     },
     {
@@ -72,13 +83,16 @@
       "hide": false
     },
     {
-      "type": "manual",
-      "message": "QUESTION 2 (voix) : clique sur le micro, dis « La température du frigo 1 est 3 degrés actuellement », valide la dictée, puis appuie sur Entrée ici",
-      "until": "enter",
-      "value": "",
-      "bubble": "Question 2, à la voix",
-      "bubble_target": "#prompt-textarea",
-      "hide": false
+      "type": "type",
+      "selector": "textarea",
+      "text": "La température du frigo 1 est 3 degrés actuellement AI-HACCP",
+      "bubble": "Questionne chatgpt à la voix: « la température du frigo 1 est 3 degrés actuellement pour ai-haccp »",
+      "bubble_target": "div.ProseMirror[role='textbox']",
+      "bubble_position": "auto",
+      "bubble_seconds": 3,
+      "speech": "La température du frigo 1 est 3 degrés actuellement", 
+      "speech_language": "fr-FR",
+      "speech_voice": "female",      "hide": false
     },
     {
       "type": "click",

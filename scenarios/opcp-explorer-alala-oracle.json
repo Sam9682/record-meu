@@ -17,11 +17,11 @@
     "font_size": 16
   },
   "timing": {
-    "typing_delay_ms": 45,
+    "typing_delay_ms": 25,
     "pause_after_step": 3,
-    "max_wait_per_answer": 120,
+    "max_wait_per_answer": 30,
     "answer_stable_for": 4,
-    "manual_timeout": 600
+    "manual_timeout": 60
   },
   "output": {
     "name": "demo",

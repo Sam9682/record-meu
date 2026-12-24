@@ -121,6 +121,30 @@ steps. In VS Code, the tail can only point at the main window: elements inside
 webviews (extension panels) live in iframes, so the bubble falls back to a
 corner. Bubble keys are only written to the scenario file when `bubble` is set.
 
+### Narration (offline text to speech)
+
+Any step can be narrated with a female or male synthetic voice
+([Piper](https://github.com/OHF-Voice/piper1-gpl), fully offline). The voice
+is read when the step starts and is mixed into the **MP4** (a GIF has no sound),
+over the background music if any. A narration longer than its step simply
+overlaps the following steps. Hidden steps are not narrated.
+
+| Field          | Default  | Description                                    |
+|----------------|----------|------------------------------------------------|
+| `speech`       | `""`     | Text read aloud (empty = no narration)         |
+| `speech_voice` | `female` | `female` or `male`                             |
+
+```json
+{ "type": "ask", "text": "What is OVH OPCP?",
+  "speech": "We ask the oracle what OPCP is.", "speech_voice": "male" }
+```
+
+Output settings: `tts_language` (`fr`, `en`, `es`, `de`), `tts_voice_female` /
+`tts_voice_male` (a Piper voice name such as `en_US-lessac-medium`, empty = the
+language default), `tts_speed` (1.0 = normal) and `tts_volume`. Voice models
+are downloaded once into `voices/` the first time they are needed, then
+everything runs offline. Requires `pip install piper-tts`.
+
 ### Example
 
 ```json
@@ -161,7 +185,8 @@ complete once it has stopped changing for this long), `manual_timeout`
 
 **Output:** `name`, `width` / `height`, `mp4`, `music` (audio file mixed into
 the MP4: looped, faded out at the end, path relative to the script; empty means
-no sound), `music_volume` (default 0.25), `gif`, `gif_speed`, `gif_fps`,
+no sound), `music_volume` (default 0.25), `tts_language`, `tts_voice_female`,
+`tts_voice_male`, `tts_speed`, `tts_volume` (see Narration), `gif`, `gif_speed`, `gif_fps`,
 `gif_width`, `delete_raw` (delete the raw `.webm`, which may still show the
 hidden steps), `browser_path` (empty means use Playwright's own Chromium).
 

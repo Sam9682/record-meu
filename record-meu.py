@@ -35,9 +35,11 @@ import queue
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import uuid
+import wave
 from collections import namedtuple
 from datetime import datetime
 from pathlib import Path
@@ -117,6 +119,16 @@ TIMING_FIELDS = [
     F("manual_timeout", "Max wait for a manual step (s, 0 = forever)", "int", 600),
 ]
 
+# Piper voices (https://huggingface.co/rhasspy/piper-voices), downloaded once
+# into voices/, then used fully offline
+TTS_VOICES = {
+    "fr": {"female": "fr_FR-siwis-medium", "male": "fr_FR-tom-medium"},
+    "en": {"female": "en_US-amy-medium", "male": "en_US-ryan-medium"},
+    "es": {"female": "es_ES-sharvard-medium", "male": "es_ES-davefx-medium"},
+    "de": {"female": "de_DE-kerstin-low", "male": "de_DE-thorsten-medium"},
+}
+VOICES_DIR = SCRIPT_DIR / "voices"
+
 OUTPUT_FIELDS = [
     F("name", "Output file name (no extension)", "str", "demo"),
     F("width", "Video width (px)", "int", 1280),
@@ -125,6 +137,14 @@ OUTPUT_FIELDS = [
     F("music", "Background music file for the MP4 (relative to this script; "
       "empty = none). Looped, faded out at the end", "str", ""),
     F("music_volume", "Background music volume (1.0 = original)", "float", 0.25),
+    F("tts_language", "Narration (text to speech, offline Piper): voice language",
+      "choice", "fr", list(TTS_VOICES)),
+    F("tts_voice_female", "Narration: Piper voice used for 'female' (empty = default "
+      "of the language)", "str", ""),
+    F("tts_voice_male", "Narration: Piper voice used for 'male' (empty = default of "
+      "the language)", "str", ""),
+    F("tts_speed", "Narration: speaking speed (1.0 = normal, 1.2 = faster)", "float", 1.0),
+    F("tts_volume", "Narration volume (1.0 = original)", "float", 1.0),
     F("gif", "Export GIF", "bool", True),
     F("gif_speed", "GIF speed factor", "float", 2.0),
     F("gif_fps", "GIF frames per second", "int", 10),
@@ -151,6 +171,12 @@ BUBBLE_FIELDS = [
     F("bubble_y", "Bubble: Y of its top-left corner (px from the top, -1 = automatic)",
       "int", -1),
     F("bubble_seconds", "Bubble: extra seconds it stays after the step", "float", 0),
+]
+# Narration (offline text to speech) read aloud when the step starts. It may
+# last longer than the step: it then overlaps the following steps.
+SPEECH_FIELDS = [
+    F("speech", "Narration read aloud when the step starts (empty = none)", "str", ""),
+    F("speech_voice", "Narration: voice", "choice", "female", ["female", "male"]),
 ]
 ALL = set(TARGET_TYPES)
 STEP_TYPES = {
@@ -479,7 +505,7 @@ def target_group(target_type):
 
 def step_fields(step_type):
     extra = [] if step_type == "bubble" else BUBBLE_FIELDS
-    return STEP_TYPES[step_type]["fields"] + extra + [HIDE]
+    return STEP_TYPES[step_type]["fields"] + extra + SPEECH_FIELDS + [HIDE]
 
 
 def new_step(step_type):
@@ -570,6 +596,9 @@ def save_scenario(sc, path):
     for st in out.get("steps", []):  # keep files short: no bubble keys when unused
         if st.get("type") != "bubble" and not st.get("bubble"):
             for f in BUBBLE_FIELDS:
+                st.pop(f.key, None)
+        if not st.get("speech"):
+            for f in SPEECH_FIELDS:
                 st.pop(f.key, None)
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(out, fh, indent=2, ensure_ascii=False)
@@ -677,6 +706,8 @@ def describe_step(st):
         s = ""
     if t != "bubble" and st.get("bubble"):
         s += f'  [bubble: "{short(st["bubble"], 40)}"]'
+    if st.get("speech"):
+        s += f'  [speech {st["speech_voice"]}: "{short(st["speech"], 40)}"]'
     return s
 
 
@@ -854,7 +885,8 @@ def menu(path):
 # --------------------------------------------------------------------------
 # Run helpers
 # --------------------------------------------------------------------------
-Segment = namedtuple("Segment", "start end hidden kind")
+Segment = namedtuple("Segment", "start end hidden kind speech voice",
+                 defaults=("", "female"))
 # a title card needs no lead-in, but the overlay takes a moment to reach the
 # recording: cut this much after the title step starts
 TITLE_RENDER_LAG = 0.3
@@ -925,13 +957,24 @@ def launch_browser(p, sc):
     return browser, context
 
 
+class Cuts(list):
+    """Intervals to cut from the video, plus the narration cues:
+    cues = [(seconds in the final video, text, voice), ...]."""
+    cues = ()
+
+
+def video_time(t, cuts):
+    """Position in the final video of the recording time t (s)."""
+    return t - sum(max(0.0, min(b, t) - a) for a, b in cuts)
+
+
 def compute_cuts(t0, segments):
     """Video intervals (s, relative to the recording start) to remove:
     everything before the first visible step (except 1 s of lead-in, or none
     when it is a title card, so the video starts on it) + hidden steps."""
     visible = [s for s in segments if not s.hidden]
     if not visible:
-        return []
+        return Cuts()
     cuts = []
     first = visible[0].start - t0
     if visible[0].kind == "title":
@@ -946,7 +989,10 @@ def compute_cuts(t0, segments):
             merged[-1] = (merged[-1][0], max(b, merged[-1][1]))
         else:
             merged.append((a, b))
-    return merged
+    result = Cuts(merged)
+    result.cues = [(max(0.0, video_time(s.start - t0, merged)), s.speech, s.voice)
+                   for s in visible if s.speech.strip()]
+    return result
 
 
 def run_scenario(sc):
@@ -1000,7 +1046,8 @@ def run_steps(sc, execute, page_of=None):
             finally:
                 if bubble:
                     step_bubble_end(first_page, page_of(), st)
-            segments.append(Segment(start, time.time(), st["hide"], st["type"]))
+            segments.append(Segment(start, time.time(), st["hide"], st["type"],
+                                    st.get("speech", ""), st.get("speech_voice", "female")))
     except KeyboardInterrupt:
         print("\n>>> Stopped by user - exporting what was recorded")
     except TimeoutError as e:
@@ -1875,16 +1922,60 @@ def find_ffmpeg():
         return None
 
 
-def add_music(ffmpeg, mp4, music, volume, fade=2.0):
-    """Mix a looped music track into the MP4 (video is copied, not re-encoded).
-    The music fades out over the last `fade` seconds. On any problem the MP4
-    is left without sound."""
-    track = Path(music)
-    if not track.is_absolute():
-        track = SCRIPT_DIR / track
-    if not track.is_file():
-        print(f"!!! Music file not found: {track} - MP4 left without sound")
-        return
+def voice_name(out, voice):
+    """Piper voice name for 'female' / 'male' (output settings, else the language default)."""
+    custom = out.get(f"tts_voice_{voice}", "")
+    return custom or TTS_VOICES.get(out.get("tts_language", "fr"), TTS_VOICES["en"])[voice]
+
+
+def ensure_voice(name):
+    """Path of the Piper model `name`; downloaded once into voices/ if missing."""
+    model = VOICES_DIR / f"{name}.onnx"
+    if not model.exists():
+        print(f"    downloading the Piper voice {name} (once, then offline)...")
+        VOICES_DIR.mkdir(exist_ok=True)
+        subprocess.run([sys.executable, "-m", "piper.download_voices",
+                        "--download-dir", str(VOICES_DIR), name], check=True)
+    return model
+
+
+def synthesize_cues(cues, out, folder):
+    """Generate one WAV per narration cue with Piper (offline).
+    Returns [(seconds in the video, wav path)]; cues that fail are skipped."""
+    try:
+        from piper import PiperVoice, SynthesisConfig
+    except ImportError:
+        print("!!! piper-tts is not installed (pip install piper-tts) - no narration")
+        return []
+    cfg = SynthesisConfig(length_scale=1.0 / max(float(out.get("tts_speed", 1.0)), 0.1))
+    voices, clips = {}, []
+    for i, (start, text, voice) in enumerate(cues):
+        try:
+            name = voice_name(out, voice)
+            if name not in voices:
+                voices[name] = PiperVoice.load(ensure_voice(name))
+            wav = folder / f"speech_{i}.wav"
+            with wave.open(str(wav), "wb") as fh:
+                voices[name].synthesize_wav(text, fh, syn_config=cfg)
+            clips.append((start, wav))
+        except Exception as e:  # missing voice, no network for the first download...
+            print(f"    ! narration {i + 1} skipped: {short(e, 200)}")
+    return clips
+
+
+def add_audio(ffmpeg, mp4, out, cues):
+    """Add the background music and / or the narration to the MP4 (the video is
+    copied, not re-encoded). Music: looped, faded out over the last 2 s.
+    Narration clips start at their cue and may overlap each other. On any
+    problem the MP4 is left without sound."""
+    track = None
+    if out.get("music"):
+        track = Path(out["music"])
+        if not track.is_absolute():
+            track = SCRIPT_DIR / track
+        if not track.is_file():
+            print(f"!!! Music file not found: {track} - no music")
+            track = None
     probe = subprocess.run([ffmpeg, "-hide_banner", "-i", str(mp4)],
                            capture_output=True, text=True)
     m = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", probe.stderr)
@@ -1892,20 +1983,48 @@ def add_music(ffmpeg, mp4, music, volume, fade=2.0):
         print("!!! Could not read the video length - MP4 left without sound")
         return
     length = int(m[1]) * 3600 + int(m[2]) * 60 + float(m[3])
-    start = max(0.0, length - fade)
-    tmp = mp4.with_name(mp4.stem + "_music.mp4")
+    tmp = mp4.with_name(mp4.stem + "_audio.mp4")
+    workdir = mp4.with_name(mp4.stem + "_speech")
     try:
-        subprocess.run([ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
-                        "-i", str(mp4), "-stream_loop", "-1", "-i", str(track),
-                        "-filter:a", f"volume={volume},afade=t=out:st={start:.2f}:d={fade}",
-                        "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac",
-                        "-b:a", "192k", "-t", f"{length:.2f}", "-movflags", "+faststart",
-                        str(tmp)], check=True)
+        clips = []
+        if cues:
+            workdir.mkdir(exist_ok=True)
+            clips = synthesize_cues(cues, out, workdir)
+        if not track and not clips:
+            return
+        cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", str(mp4)]
+        chains, mix = [], []
+        n = 1
+        if track:
+            cmd += ["-stream_loop", "-1", "-i", str(track)]
+            fade_at = max(0.0, length - 2.0)
+            chains.append(f"[{n}:a]volume={out['music_volume']},"
+                          f"afade=t=out:st={fade_at:.2f}:d=2.0[a{n}]")
+            mix.append(f"[a{n}]")
+            n += 1
+        for start, wav in clips:
+            cmd += ["-i", str(wav)]
+            ms = int(start * 1000)
+            chains.append(f"[{n}:a]aresample=44100,adelay={ms}|{ms},"
+                          f"volume={out['tts_volume']}[a{n}]")
+            mix.append(f"[a{n}]")
+            n += 1
+            if start >= length:
+                print(f"    ! a narration starts after the end of the video: {wav.name}")
+        chains.append("".join(mix) + f"amix=inputs={len(mix)}:normalize=0:"
+                      "dropout_transition=0[aout]")
+        cmd += ["-filter_complex", ";".join(chains), "-map", "0:v", "-map", "[aout]",
+                "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-t", f"{length:.2f}",
+                "-movflags", "+faststart", str(tmp)]
+        subprocess.run(cmd, check=True)
         tmp.replace(mp4)
-        print(f"    music added: {track.name}")
-    except subprocess.CalledProcessError:
+        print("    audio added:" + (f" music {track.name}" if track else "") +
+              (f" narration x{len(clips)}" if clips else ""))
+    except (subprocess.CalledProcessError, OSError) as e:
         tmp.unlink(missing_ok=True)
-        print("!!! ffmpeg could not add the music - MP4 left without sound")
+        print(f"!!! ffmpeg could not add the audio ({short(e, 150)}) - MP4 left without sound")
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
 
 
 def convert(webm, cuts, out, name):
@@ -1933,8 +2052,9 @@ def convert(webm, cuts, out, name):
                         "-crf", "23", "-movflags", "+faststart",
                         f"{name}.mp4"], check=True)
         done.append(f"{name}.mp4")
-        if out.get("music"):
-            add_music(ffmpeg, Path(f"{name}.mp4"), out["music"], out["music_volume"])
+        cues = getattr(cuts, "cues", [])
+        if out.get("music") or cues:
+            add_audio(ffmpeg, Path(f"{name}.mp4"), out, cues)
     if out["gif"]:
         filters = (f"{base},setpts=PTS/{out['gif_speed']},fps={out['gif_fps']},"
                    f"scale={out['gif_width']}:-1:flags=lanczos")
@@ -1995,6 +2115,9 @@ def scenario_help():
         out += _help_fields(spec["fields"], "      ")
     out += ["", "OPTIONS COMMON TO EVERY STEP:"]
     out += _help_fields([HIDE], "  ")
+    out.append("  Narration (offline text to speech with Piper, read when the step starts;")
+    out.append("  it may overlap the next steps; not on hidden steps; MP4 only):")
+    out += _help_fields(SPEECH_FIELDS, "    ")
     out.append("  Speech bubble (shown while the step runs, not on hidden steps):")
     out += _help_fields(BUBBLE_FIELDS, "    ")
     out += [
