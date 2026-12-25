@@ -312,19 +312,50 @@ TITLE_JS = """([text, sub, size, ms]) => new Promise(done => {
 
 SCROLL_JS = """([sel, ms]) => new Promise(done => {
   const el = sel ? document.querySelector(sel) : null;
-  const max = document.documentElement.scrollHeight - innerHeight;
-  let from = scrollY, to = max;
+  const scrollable = e => e.scrollHeight > e.clientHeight + 5 &&
+    /auto|scroll/.test(getComputedStyle(e).overflowY);
+  const root = document.scrollingElement || document.documentElement;
+  let box = null;   // inner container to scroll; null = the window
   if (el) {
-    const r = el.getBoundingClientRect();
-    from = Math.min(max, Math.max(0, r.top + scrollY - 90));   // below a fixed header
-    to = Math.min(max, Math.max(from, r.bottom + scrollY - innerHeight + 40));
-    window.scrollTo(0, from);
+    if (scrollable(el)) box = el;
+    else {
+      // nearest scrollable ancestor (chat thread, side panel...)
+      for (let p = el.parentElement; p && p !== document.body && p !== root; p = p.parentElement)
+        if (scrollable(p)) { box = p; break; }
+      // else the window if it scrolls, else a scrollable descendant (wrapper selector)
+      if (!box && root.scrollHeight - innerHeight <= 5) {
+        box = [...el.querySelectorAll('*')].filter(scrollable)
+          .sort((a, b) => b.scrollHeight - a.scrollHeight)[0] || null;
+      }
+    }
   }
   const t0 = performance.now();
   const ease = x => x < .5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2;
+  let set, from, to;
+  if (box) {
+    set = v => { box.scrollTop = v; };
+    const max = box.scrollHeight - box.clientHeight;
+    if (box !== el && box.contains(el)) {   // element inside the container: show it
+      const bt = box.getBoundingClientRect().top, r = el.getBoundingClientRect();
+      const off = r.top - bt + box.scrollTop;
+      from = Math.min(max, Math.max(0, off - 90));
+      to = Math.min(max, Math.max(from, off + r.height - box.clientHeight + 40));
+    } else { from = 0; to = max; }          // the container itself, or inside the element
+    box.scrollTop = from;
+  } else {
+    const max = root.scrollHeight - innerHeight;
+    from = scrollY; to = max;
+    if (el) {
+      const r = el.getBoundingClientRect();
+      from = Math.min(max, Math.max(0, r.top + scrollY - 90));   // below a fixed header
+      to = Math.min(max, Math.max(from, r.bottom + scrollY - innerHeight + 40));
+      window.scrollTo(0, from);
+    }
+    set = v => window.scrollTo(0, v);
+  }
   (function step(now) {
     const k = Math.min(1, (now - t0) / Math.max(ms, 1));
-    window.scrollTo(0, from + (to - from) * ease(k));
+    set(from + (to - from) * ease(k));
     k < 1 ? requestAnimationFrame(step) : done();
   })(t0);
 })"""

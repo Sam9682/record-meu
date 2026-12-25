@@ -79,7 +79,7 @@ The menu shows the scenario and its numbered steps. It accepts these commands:
 | `click`    | web, vscode | Click an element. Options: `selector`, `wait_answer` (`true` waits until the page stops changing, for AI generation) |
 | `select`   | web      | Choose an option in a drop-down list. Options: `selector`, `option` (visible text) |
 | `wait_for` | web, vscode | Wait until an element is visible. Options: `selector`, `timeout` (max seconds, default 120) |
-| `scroll`   | web, vscode | Scroll slowly through an element or the page. Options: `selector` (empty = whole page), `seconds` (default 10) |
+| `scroll`   | web, vscode | Scroll slowly through an element or the page. If the element scrolls itself or sits in a scrollable container (chat thread, side panel), that container is scrolled instead of the window; a wrapper whose content scrolls works too. Options: `selector` (empty = whole page), `seconds` (default 10) |
 | `goto`     | web      | Open a URL in the current tab. Options: `url`                     |
 | `run`      | terminal | Type a command, run it, wait until it finishes. Options: `command`, `timeout` (max seconds, default 300) |
 | `secret`   | terminal | Run a command containing a secret asked at run time. Options: `prompt`, `command` (`{value}` = the secret, displayed as `********`) |

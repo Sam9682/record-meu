@@ -53,7 +53,7 @@
       "type": "title",
       "text": "AI HACCP : l'informatique intentionnelle",
       "subtitle": "GenAI Intend Cloud Computing AI HACCP",
-      "speech": "La fin des interfaces web IHM dans l'informatique", 
+      "speech": "La fin des interfaces web et IHM dans l'informatique", 
       "speech_language": "fr-FR",
       "speech_voice": "female",
       "seconds": 5,
@@ -72,7 +72,7 @@
       "bubble_seconds": 3,
       "secret": false,
       "press_enter": true,
-      "speech": "Liste les températures enregistrées dans HACCP", 
+      "speech": "Liste les températures enregistrées dans H A C C P", 
       "speech_language": "fr-FR",
       "speech_voice": "female",
       "hide": false
@@ -90,7 +90,7 @@
       "bubble_target": "div.ProseMirror[role='textbox']",
       "bubble_position": "auto",
       "bubble_seconds": 3,
-      "speech": "Dit à chatgpt que la température du frigo 1 est de 3 degrés actuellement", 
+      "speech": "Dit à tchate G P T que la température du frigo 1 est de 3 degrés actuellement", 
       "speech_language": "fr-FR",
       "speech_voice": "female",
       "hide": false,
@@ -128,7 +128,7 @@
     },
     {
       "type": "click",
-      "selector": "text=/Temperatures Logs/i",
+      "selector": "text=/Temperature Logs/i",
       "wait_answer": true,
       "hide": false
     },
