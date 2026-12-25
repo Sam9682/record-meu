@@ -65,29 +65,29 @@
     {
       "type": "type",
       "selector": "div.ProseMirror[role='textbox']",
-      "text": "Liste les températures enregistrées dans HACCP",
-      "bubble": "Demande à CHATGPT à la voix: « Liste les températures enregistrées dans HACCP»",
+      "text": "HACCP, liste les températures enregistrées",
+      "bubble": "Utilise le micro et dit à CHATGPT : « liste les températures enregistrées »",
       "bubble_target": "div.ProseMirror[role='textbox']",
       "bubble_position": "auto",
       "bubble_seconds": 3,
       "secret": false,
       "press_enter": true,
       "wait_answer": true,
-      "speech": "Liste les températures enregistrées dans H A C C P", 
+      "speech": "Liste les températures enregistrées de H-A-C-C-P", 
       "speech_language": "fr-FR",
       "speech_voice": "female",
       "hide": false
     },
     {
       "type": "scroll",
-      "selector": "",
+      "selector": "[data-virtualized-turn]:last-child",
       "seconds": 3
     },
     {
       "type": "ask",
       "selector": "div.ProseMirror[role='textbox']",
-      "text": "La température du frigo 1 est 3 degrés actuellement AI-HACCP",
-      "bubble": "Demande à CHATGPT à la voix: « la température du frigo 1 est 3 degrés actuellement pour HACCP »",
+      "text": "La température du frigo 1 est de 3 degrés",
+      "bubble": "Utilise le micro et dit à CHATGPT : « température du frigo 1 est de 3 degrés »",
       "bubble_target": "div.ProseMirror[role='textbox']",
       "bubble_position": "auto",
       "bubble_seconds": 3,
@@ -95,18 +95,19 @@
       "speech_language": "fr-FR",
       "speech_voice": "female",
       "hide": false,
-      "press_enter": true
+      "press_enter": true,
+      "wait_answer": true
     },
     {
       "type": "scroll",
-      "selector": "",
+      "selector": "[data-virtualized-turn]:last-child",
       "seconds": 3
     },
     {
       "type": "wait",
       "seconds": 3,
       "hide": false,
-      "speech": "Maintenant accédons au back-inde, l'ancienne informatique web", 
+      "speech": "Maintenant accédons au back-inde, l'ancienne informatique de type site web", 
       "speech_language": "fr-FR",
       "speech_voice": "female"
     },
@@ -129,6 +130,20 @@
     },
     {
       "type": "click",
+      "selector": "text=/Dashboard/i",
+      "wait_answer": true,
+      "hide": false
+    },
+    {
+      "type": "wait",
+      "seconds": 2,
+      "speech": "le back inde dans le claoud enregistre les données dans une base de données sauvegardée", 
+      "speech_language": "fr-FR",
+      "speech_voice": "female",
+      "hide": false
+    },
+    {
+      "type": "click",
       "selector": "text=/Temperature Logs/i",
       "wait_answer": true,
       "hide": false
@@ -136,6 +151,9 @@
     {
       "type": "wait",
       "seconds": 2,
+      "speech": "les informations dictées à tchate G P T sont archivées dans un seveur du cloud sécurisé", 
+      "speech_language": "fr-FR",
+      "speech_voice": "female",
       "hide": false
     }
   ]
