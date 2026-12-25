@@ -33,6 +33,17 @@ python record-meu.py scenarios/openstack-powershell.json   # menu on another sce
 python record-meu.py scenarios/openstack-powershell.json --run   # record directly, no menu
 ```
 
+On Linux, macOS or WSL you can use the wrapper `record-meu.sh` instead of
+`python record-meu.py`. It takes the same arguments, uses the project's `.venv`
+when there is one (otherwise `python3`, or the interpreter in `$PYTHON`), and
+can be called from any directory:
+
+```bash
+./record-meu.sh                                  # interactive menu on scenarios/oracle.json
+./record-meu.sh scenarios/openstack-bash-opcp-simulator.json --run
+./record-meu.sh --help
+```
+
 Videos go to `videos/<name>_<YYYY-MM-DD_HH-MM-SS>.mp4` / `.gif`, so each run
 gets its own files. Press **Ctrl+C** during a recording to stop the scenario
 and keep what was recorded so far.

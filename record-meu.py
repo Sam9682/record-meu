@@ -2138,6 +2138,11 @@ def scenario_help():
         "  python record-meu.py                      menu on scenarios/oracle.json",
         "  python record-meu.py scenarios/x.json     menu on another scenario",
         "  python record-meu.py scenarios/x.json --run   record directly, no menu",
+        "",
+        "  ./record-meu.sh accepts the same arguments (Linux / macOS / WSL). It uses",
+        "  the project's .venv when there is one, else python3:",
+        "  ./record-meu.sh                           menu on scenarios/oracle.json",
+        "  ./record-meu.sh scenarios/x.json --run    record directly, no menu",
     ]
     return "\n".join(out)
 
