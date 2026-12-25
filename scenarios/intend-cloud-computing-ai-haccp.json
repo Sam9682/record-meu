@@ -53,7 +53,7 @@
       "type": "title",
       "text": "AI HACCP : l'informatique intentionnelle",
       "subtitle": "GenAI Intend Cloud Computing AI HACCP",
-      "speech": "La fin du web et de l'IHM dans l'informatique", 
+      "speech": "La fin des interfaces web IHM dans l'informatique", 
       "speech_language": "fr-FR",
       "speech_voice": "female",
       "seconds": 5,
@@ -64,12 +64,12 @@
     },
     {
       "type": "type",
-      "selector": "textarea",
-      "text": "Demande à chatgpt de lister les températures enregistrées dans haccp",
-      "bubble": "Questionne chatgpt à la voix: « Liste les températures enregistrées dans ai-haccp»",
-      "bubble_target": "textarea",
+      "selector": "div.ProseMirror[role='textbox']",
+      "text": "Liste les températures enregistrées dans HACCP",
+      "bubble": "Demande à CHATGPT à la voix: « Liste les températures enregistrées dans HACCP»",
+      "bubble_target": "div.ProseMirror[role='textbox']",
       "bubble_position": "auto",
-      "bubble_seconds_extra": 3,
+      "bubble_seconds": 3,
       "secret": false,
       "press_enter": true,
       "speech": "Liste les températures enregistrées dans HACCP", 
@@ -79,17 +79,17 @@
     },
     {
       "type": "scroll",
-      "selector": "",
+      "selector": ".prose",
       "seconds": 3
     },
     {
       "type": "type",
       "selector": "div.ProseMirror[role='textbox']",
       "text": "La température du frigo 1 est 3 degrés actuellement AI-HACCP",
-      "bubble": "Questionne chatgpt à la voix: « la température du frigo 1 est 3 degrés actuellement pour ai-haccp »",
+      "bubble": "Demande à CHATGPT à la voix: « la température du frigo 1 est 3 degrés actuellement pour HACCP »",
       "bubble_target": "div.ProseMirror[role='textbox']",
       "bubble_position": "auto",
-      "bubble_seconds_extra": 3,
+      "bubble_seconds": 3,
       "speech": "Dit à chatgpt que la température du frigo 1 est de 3 degrés actuellement", 
       "speech_language": "fr-FR",
       "speech_voice": "female",
@@ -98,14 +98,14 @@
     },
     {
       "type": "scroll",
-      "selector": "",
+      "selector": ".prose",
       "seconds": 3
     },
     {
       "type": "wait",
       "seconds": 3,
       "hide": false,
-      "speech": "Maintenant accédons au backend, l'ancienne informatique web", 
+      "speech": "Maintenant accédons au back-inde, l'ancienne informatique web", 
       "speech_language": "fr-FR",
       "speech_voice": "female"
     },
@@ -119,7 +119,7 @@
       "message": "Saisis les credentials si la page de login s'affiche, puis appuie sur Entrée ici",
       "until": "enter",
       "value": "",
-      "hide": true
+      "hide": false
     },
     {
       "type": "wait",
@@ -128,13 +128,13 @@
     },
     {
       "type": "click",
-      "selector": "text=/relev(é|e) des temp(é|e)ratures/i",
+      "selector": "text=/Temperatures Logs/i",
       "wait_answer": true,
       "hide": false
     },
     {
       "type": "wait",
-      "seconds": 4,
+      "seconds": 2,
       "hide": false
     }
   ]
