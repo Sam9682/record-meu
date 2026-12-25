@@ -187,6 +187,29 @@ steps. In VS Code, the tail can only point at the main window: elements inside
 webviews (extension panels) live in iframes, so the bubble falls back to a
 corner. Bubble keys are only written to the scenario file when `bubble` is set.
 
+### Waiting dots
+
+Any step can show three animated dots over the page to tell viewers that the
+scenario is waiting for a result, for example the answer of a chatbot. Like a
+bubble, the dots appear when the step starts and are removed when it ends.
+
+| Field                   | Default | Description                                         |
+|-------------------------|---------|-----------------------------------------------------|
+| `display_3_dots_moving` | `false` | Boolean. `true` shows three moving dots while the step runs |
+
+```json
+{ "type": "wait", "seconds": 8, "display_3_dots_moving": true }
+```
+
+The dots sit in a box of 10% of the screen width by 10% of its height, centered
+on the screen and drawn above the page, with a light fill and a dark outline so
+they show on light and dark pages. If the step navigates to another page, they
+are shown again there. They don't block clicks (`pointer-events: none`) and
+aren't shown on hidden steps. They can be combined with a speech bubble on the
+same step, and both stay on screen together. The key is only written to the
+scenario file when it is `true`, and a step that has it shows `[dots]` in the
+menu.
+
 ### Narration (text to speech)
 
 Any step can be narrated with a female or male synthetic voice. Two engines

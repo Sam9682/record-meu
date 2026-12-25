@@ -167,6 +167,8 @@ OUTPUT_FIELDS = [
 ]
 
 HIDE = F("hide", "Hide this step in the final video", "bool", False)
+DOTS_FIELD = F("display_3_dots_moving", "Show 3 moving dots (10% of the screen) while the "
+               "step runs, to show it waits for a result", "bool", False)
 BUBBLE_POSITIONS = ["auto", "top", "bottom", "left", "right"]
 # Comic-style speech bubble shown while any step runs (empty text = no bubble)
 BUBBLE_FIELDS = [
@@ -524,6 +526,51 @@ def remove_bubble(page):
         pass
 
 
+# Waiting dots: three animated dots in a 10vw x 10vh box centered on the page.
+# Built with DOM calls only (Trusted Types); the keyframes go in a <style>
+# filled with textContent. pointer-events:none keeps the page clickable.
+DOTS_JS = """() => {
+  document.getElementById('__demo_dots__')?.remove();
+  const box = document.createElement('div');
+  box.id = '__demo_dots__';
+  box.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;' +
+    'width:10vw;height:10vh;left:50%;top:50%;transform:translate(-50%,-50%);' +
+    'display:flex;flex-direction:row;justify-content:space-evenly;align-items:center;' +
+    'margin:0;padding:0;box-sizing:border-box';
+  const style = document.createElement('style');
+  style.textContent = '@keyframes __demo_dots_bounce__ {' +
+    '0%,60%,100% {transform:translateY(0);opacity:1}' +
+    '30% {transform:translateY(-2vh);opacity:0.35}}';
+  box.appendChild(style);
+  for (let i = 0; i < 3; i++) {
+    const dot = document.createElement('div');
+    dot.style.cssText = 'width:min(2.4vw,4vh);height:min(2.4vw,4vh);border-radius:50%;' +
+      'background:#fff;border:3px solid #222;box-sizing:border-box;flex:none;' +
+      'animation:__demo_dots_bounce__ 0.9s ease-in-out infinite;' +
+      'animation-delay:' + (i * 0.15) + 's';
+    box.appendChild(dot);
+  }
+  (document.body || document.documentElement).appendChild(box);
+}"""
+DOTS_EXISTS_JS = "() => !!document.getElementById('__demo_dots__')"
+DOTS_REMOVE_JS = "() => document.getElementById('__demo_dots__')?.remove()"
+
+
+def show_dots(page):
+    """Show the waiting dots overlay (replaces the previous one). Never raises."""
+    try:
+        page.evaluate(DOTS_JS)
+    except PlaywrightError as e:
+        print(f"    ! could not show the waiting dots: {short(e, 150)}")
+
+
+def remove_dots(page):
+    try:
+        page.evaluate(DOTS_REMOVE_JS)
+    except PlaywrightError:
+        pass
+
+
 def show_step_bubble(page, st):
     show_bubble(page, st["bubble"], st["bubble_target"], st["bubble_position"],
                 st["bubble_x"], st["bubble_y"], st["bubble_target_to_skip"])
@@ -563,6 +610,50 @@ def step_bubble_end(first_page, page, st):
             remove_bubble(pg)
 
 
+def step_dots_start(page, st):
+    """Show the waiting dots for a step flagged display_3_dots_moving.
+
+    A domcontentloaded listener shows them again after a navigation.
+    Returns a handle (page, listener) for step_dots_end, or None. Never raises.
+    """
+    if page is None or not st.get("display_3_dots_moving") or st.get("hide"):
+        return None
+    show_dots(page)
+
+    def on_loaded(*_args):
+        show_dots(page)
+
+    try:
+        page.on("domcontentloaded", on_loaded)
+    except PlaywrightError:
+        return None
+    return (page, on_loaded)
+
+
+def step_dots_refresh(page):
+    """Show the dots again on the current page if they are missing (tab switch)."""
+    if page is None:
+        return
+    try:
+        if not page.evaluate(DOTS_EXISTS_JS):
+            show_dots(page)
+    except PlaywrightError as e:
+        print(f"    ! could not refresh the waiting dots: {short(e, 150)}")
+
+
+def step_dots_end(handle, first_page, page):
+    """Unregister the navigation listener and remove the dots. Accepts None."""
+    if handle is None:
+        return
+    try:
+        handle[0].remove_listener("domcontentloaded", handle[1])
+    except PlaywrightError:
+        pass
+    for pg in {id(first_page): first_page, id(page): page}.values():
+        if pg is not None:
+            remove_dots(pg)
+
+
 def bubble_step(page, st):
     """'bubble' step: show a bubble for st['seconds'], then remove it."""
     show_bubble(page, st["text"], st["target"], st["position"], st["x"], st["y"],
@@ -577,7 +668,7 @@ def target_group(target_type):
 
 def step_fields(step_type):
     extra = [] if step_type == "bubble" else BUBBLE_FIELDS
-    return STEP_TYPES[step_type]["fields"] + extra + SPEECH_FIELDS + [HIDE]
+    return STEP_TYPES[step_type]["fields"] + extra + SPEECH_FIELDS + [HIDE, DOTS_FIELD]
 
 
 def new_step(step_type):
@@ -604,6 +695,9 @@ def normalize(sc):
         if st.get("type") not in STEP_TYPES:
             print(f"  ! unknown step type ignored: {st}")
             continue
+        if DOTS_FIELD.key in st and not isinstance(st[DOTS_FIELD.key], bool):
+            raise ValueError(f"step '{st['type']}': '{DOTS_FIELD.key}' must be true or "
+                             f"false, got {st[DOTS_FIELD.key]!r}")
         full = new_step(st["type"])
         full.update(st)
         steps.append(full)
@@ -672,6 +766,8 @@ def save_scenario(sc, path):
         if not st.get("speech"):
             for f in SPEECH_FIELDS:
                 st.pop(f.key, None)
+        if not st.get(DOTS_FIELD.key):
+            st.pop(DOTS_FIELD.key, None)
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(out, fh, indent=2, ensure_ascii=False)
 
@@ -780,6 +876,8 @@ def describe_step(st):
         s += f'  [bubble: "{short(st["bubble"], 40)}"]'
     if st.get("speech"):
         s += f'  [speech {st["speech_voice"]}: "{short(st["speech"], 40)}"]'
+    if st.get(DOTS_FIELD.key) is True:
+        s += "  [dots]"
     return s
 
 
@@ -1111,13 +1209,19 @@ def run_steps(sc, execute, page_of=None):
             start = time.time()
             first_page = page_of() if page_of else None
             bubble = step_bubble_start(first_page, st)
+            dots = step_dots_start(first_page, st)
             try:
                 execute(i, st)
             except PlaywrightError as e:
                 print(f"    ! error on this step, continuing: {short(e, 300)}")
             finally:
-                if bubble:
-                    step_bubble_end(first_page, page_of(), st)
+                try:
+                    if bubble:
+                        step_bubble_end(first_page, page_of(), st)
+                finally:
+                    if dots:
+                        step_dots_refresh(page_of())
+                        step_dots_end(dots, first_page, page_of())
             segments.append(Segment(start, time.time(), st["hide"], st["type"],
                                     st.get("speech", ""), st.get("speech_voice", "female")))
     except KeyboardInterrupt:
@@ -2247,7 +2351,7 @@ def scenario_help():
         out.append(f"    {spec['help']}")
         out += _help_fields(spec["fields"], "      ")
     out += ["", "OPTIONS COMMON TO EVERY STEP:"]
-    out += _help_fields([HIDE], "  ")
+    out += _help_fields([HIDE, DOTS_FIELD], "  ")
     out.append("  Narration (text to speech, Edge or Piper, read when the step starts;")
     out.append("  it may overlap the next steps; not on hidden steps; MP4 only):")
     out += _help_fields(SPEECH_FIELDS, "    ")
