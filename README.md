@@ -99,6 +99,53 @@ final video**, which is useful for login pages or credential setup. Everything
 recorded before the first visible step is also cut, except the last second.
 Steps that don't apply to the current target type are skipped with a warning.
 
+### Selectors
+
+Several options hold a **selector** that tells the script which element of the
+page to use: `selector` (`type`, `click`, `select`, `wait_for`, `scroll`),
+`bubble_target` / `target` (bubbles), `until: "selector"` + `value` (`manual`),
+and the target's `input_selectors`, `send_selector` and `answer_selector`.
+They are Playwright selectors, which means standard CSS plus a few extras.
+When several elements match, **the first one** is used (for `type`, `click`,
+`select`, `scroll`).
+
+| Selector                                  | Matches                                         |
+|-------------------------------------------|-------------------------------------------------|
+| `textarea`                                | Any `<textarea>` (tag name)                     |
+| `#send`                                   | The element with `id="send"`                    |
+| `.message.assistant`                      | Elements with both classes                      |
+| `input[name=q]`                           | An attribute value                              |
+| `button[data-testid='send-button']`       | An attribute value, quoted                      |
+| `div.ProseMirror[role='textbox']`         | Tag + class + attribute (rich-text prompt boxes)|
+| `button:not([disabled])`                  | Exclude elements (e.g. `:not([data-composer-voice-start])`) |
+| `form button[type=submit]`                | A descendant                                    |
+| `text=Sign in`                            | An element by its visible text (Playwright)     |
+| `button:has-text("Send")`                 | A button containing text (Playwright)           |
+| `a, button`                               | A comma-separated list: any of them             |
+
+An empty selector means "no element": `type` then types in the element that
+has the focus, and `scroll` scrolls the whole page.
+
+Tips:
+
+- Prefer stable attributes (`data-testid`, `role`, `aria-label`, `name`) over
+  generated class names, which change between releases of a site.
+- To find a selector, open the page in a browser, right-click the element,
+  choose Inspect, then right-click its node and Copy > Copy selector. Try it in
+  the console with `document.querySelectorAll("...")`.
+- A selector that matches nothing makes the step wait, then fail. If a site
+  changes its markup, give a comma-separated list of alternatives.
+- Rich-text boxes (ChatGPT, for example) are `div[contenteditable]` elements,
+  not `<textarea>`. Use `div.ProseMirror[role='textbox']` for them.
+- A send button may be replaced by another one (a voice button) while the box is
+  empty. Exclude the wrong one, for example
+  `button[data-composer-primary-action]:not([data-composer-voice-start])`.
+
+```json
+{ "type": "type",  "selector": "div.ProseMirror[role='textbox']", "text": "Hello" },
+{ "type": "click", "selector": "button[data-testid='send-button']", "wait_answer": true }
+```
+
 ### Speech bubbles
 
 Any step can carry a comic-style speech bubble that explains what is happening.

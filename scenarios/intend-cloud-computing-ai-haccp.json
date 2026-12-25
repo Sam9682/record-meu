@@ -53,7 +53,7 @@
       "type": "title",
       "text": "AI HACCP : l'informatique intentionnelle",
       "subtitle": "GenAI Intend Cloud Computing AI HACCP",
-      "speech": "La fin du WEB et de l'IHM dans l'informatique", 
+      "speech": "La fin du web et de l'IHM dans l'informatique", 
       "speech_language": "fr-FR",
       "speech_voice": "female",
       "seconds": 5,
@@ -64,46 +64,52 @@
     },
     {
       "type": "type",
-      "selector": "div.ProseMirror[role='textbox']",
-      "text": "Liste les températures enregistrées dans ai-haccp",
+      "selector": "textarea",
+      "text": "Demande à chatgpt de lister les températures enregistrées dans haccp",
       "bubble": "Questionne chatgpt à la voix: « Liste les températures enregistrées dans ai-haccp»",
-      "bubble_target": "div.ProseMirror[role='textbox']",
+      "bubble_target": "textarea",
       "bubble_position": "auto",
+      "bubble_seconds": 3,
       "secret": false,
-      "press_enter": false,
+      "press_enter": true,
       "speech": "Liste les températures enregistrées dans HACCP", 
       "speech_language": "fr-FR",
       "speech_voice": "female",
       "hide": false
     },
     {
-      "type": "click",
-      "selector": "button[data-testid='send-button'], button[data-composer-primary-action]:not([data-composer-voice-start])",
-      "wait_answer": true,
+      "type": "scroll",
+      "selector": "",
+      "seconds": 3,
       "hide": false
     },
     {
       "type": "type",
-      "selector": "div.ProseMirror[role='textbox']",
+      "selector": "textarea",
       "text": "La température du frigo 1 est 3 degrés actuellement AI-HACCP",
       "bubble": "Questionne chatgpt à la voix: « la température du frigo 1 est 3 degrés actuellement pour ai-haccp »",
-      "bubble_target": "div.ProseMirror[role='textbox']",
+      "bubble_target": "textarea",
       "bubble_position": "auto",
       "bubble_seconds": 3,
-      "speech": "La température du frigo 1 est 3 degrés actuellement", 
+      "speech": "Dit à chatgpt que la température du frigo 1 est de 3 degrés actuellement", 
       "speech_language": "fr-FR",
-      "speech_voice": "female",      "hide": false
+      "speech_voice": "female",
+      "hide": false,
+      "press_enter": true
     },
     {
-      "type": "click",
-      "selector": "button[data-testid='send-button'], button[data-composer-primary-action]:not([data-composer-voice-start])",
-      "wait_answer": true,
+      "type": "scroll",
+      "selector": "",
+      "seconds": 3,
       "hide": false
     },
     {
       "type": "wait",
       "seconds": 3,
-      "hide": false
+      "hide": false,
+      "speech": "Maintenant accédons au backend, l'ancienne informatique web", 
+      "speech_language": "fr-FR",
+      "speech_voice": "female"
     },
     {
       "type": "goto",
