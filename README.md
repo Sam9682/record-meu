@@ -60,22 +60,29 @@ The menu shows the scenario and its numbered steps. It accepts these commands:
 
 ## Scenario steps
 
-| Step     | Targets  | Description                                                       |
-|----------|----------|-------------------------------------------------------------------|
-| `ask`    | web      | Type a question in the chat box, send it, wait until the answer is complete |
-| `type`   | web      | Type text in a field; `secret: true` asks the value at run time   |
-| `click`  | web      | Click an element, optionally wait until the page stops changing   |
-| `select` | web      | Choose an option in a drop-down list                              |
-| `scroll` | web      | Scroll slowly through an element or the page                      |
-| `goto`   | web      | Open a URL in the current tab                                     |
-| `run`    | terminal | Type a command, run it, wait until it finishes                    |
-| `secret` | terminal | Run a command containing a secret asked at run time (`{value}`), displayed as `********` |
-| `clear`  | terminal | Clear the terminal screen                                         |
-| `manual` | all      | Pause while you act yourself (login, MFA...): continue on Enter, when the URL matches, or when a selector appears |
-| `wait`   | all      | Wait a few seconds                                                |
-| `title`  | all      | Show a full-screen title card (title + subtitle) for a few seconds; `typewriter: true` types the title 1 char every `typewriter_ms` ms (caret, then the subtitle fades in) |
-| `bubble` | all      | Show a comic-style speech bubble (`text`, `target`, `target_to_skip`, `position`, `x`, `y`) for `seconds`, without doing anything else |
+| Step       | Targets  | Description and options                                           |
+|------------|----------|-------------------------------------------------------------------|
+| `ask`      | web, vscode | Type a question in the chat box, send it, wait until the answer is complete. Options: `text` |
+| `type`     | web, vscode | Type text in a field. Options: `selector` (empty = the focused element), `text`, `secret` (`true` asks the value at run time, never saved), `press_enter` (`true` presses Enter after typing) |
+| `key`      | web, vscode | Press a key or shortcut. Options: `keys` (Playwright syntax, several separated by spaces, e.g. `Control+Shift+X`) |
+| `click`    | web, vscode | Click an element. Options: `selector`, `wait_answer` (`true` waits until the page stops changing, for AI generation) |
+| `select`   | web      | Choose an option in a drop-down list. Options: `selector`, `option` (visible text) |
+| `wait_for` | web, vscode | Wait until an element is visible. Options: `selector`, `timeout` (max seconds, default 120) |
+| `scroll`   | web, vscode | Scroll slowly through an element or the page. Options: `selector` (empty = whole page), `seconds` (default 10) |
+| `goto`     | web      | Open a URL in the current tab. Options: `url`                     |
+| `run`      | terminal | Type a command, run it, wait until it finishes. Options: `command`, `timeout` (max seconds, default 300) |
+| `secret`   | terminal | Run a command containing a secret asked at run time. Options: `prompt`, `command` (`{value}` = the secret, displayed as `********`) |
+| `clear`    | terminal | Clear the terminal screen                                         |
+| `manual`   | all      | Pause while you act yourself (login, MFA...). Options: `message`, `until` (`enter`, `url` or `selector`), `value` (URL part or selector to wait for; empty = target URL). Hidden by default |
+| `wait`     | all      | Wait a few seconds. Options: `seconds` (default 2)                |
+| `title`    | all      | Full-screen title card. Options: `text`, `subtitle`, `seconds`, `font_size`, `typewriter` (`true` types the title one char at a time), `typewriter_ms` (delay per char) |
+| `bubble`   | all      | Comic-style speech bubble alone, without doing anything else. Options: `text`, `target`, `target_to_skip`, `position`, `x`, `y`, `seconds` |
 
+Example of `type` with `press_enter`:
+
+```json
+{ "type": "type", "selector": "input[name=q]", "text": "OpenStack", "press_enter": true }
+```
 Every step has a `hide` flag. A hidden step is executed but **cut out of the
 final video**, which is useful for login pages or credential setup. Everything
 recorded before the first visible step is also cut, except the last second.

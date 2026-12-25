@@ -51,12 +51,12 @@
     },
     {
       "type": "title",
-      "text": "AI HACCP : la voix et le cloud",
-      "subtitle": "ChatGPT + Intend Cloud Computing AI HACCP",
-      "speech": "La fin des IHM dans l'informatique, remplacées par de Agent IA et la voix", 
+      "text": "AI HACCP : l'informatique intentionnelle",
+      "subtitle": "GenAI Intend Cloud Computing AI HACCP",
+      "speech": "La fin du WEB et de l'IHM dans l'informatique", 
       "speech_language": "fr-FR",
       "speech_voice": "female",
-      "seconds": 4,
+      "seconds": 5,
       "font_size": 64,
       "typewriter": false,
       "typewriter_ms": 70,
@@ -64,7 +64,7 @@
     },
     {
       "type": "type",
-      "selector": "textarea",
+      "selector": "div.ProseMirror[role='textbox']",
       "text": "Liste les températures enregistrées dans ai-haccp",
       "bubble": "Questionne chatgpt à la voix: « Liste les températures enregistrées dans ai-haccp»",
       "bubble_target": "div.ProseMirror[role='textbox']",
@@ -78,13 +78,13 @@
     },
     {
       "type": "click",
-      "selector": "button[data-testid='send-button']",
+      "selector": "button[data-testid='send-button'], button[data-composer-primary-action]:not([data-composer-voice-start])",
       "wait_answer": true,
       "hide": false
     },
     {
       "type": "type",
-      "selector": "textarea",
+      "selector": "div.ProseMirror[role='textbox']",
       "text": "La température du frigo 1 est 3 degrés actuellement AI-HACCP",
       "bubble": "Questionne chatgpt à la voix: « la température du frigo 1 est 3 degrés actuellement pour ai-haccp »",
       "bubble_target": "div.ProseMirror[role='textbox']",
@@ -96,7 +96,7 @@
     },
     {
       "type": "click",
-      "selector": "button[data-testid='send-button']",
+      "selector": "button[data-testid='send-button'], button[data-composer-primary-action]:not([data-composer-voice-start])",
       "wait_answer": true,
       "hide": false
     },
