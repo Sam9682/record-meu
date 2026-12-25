@@ -192,7 +192,9 @@ STEP_TYPES = {
           "input[type=text]"),
         F("text", "Text to type", "str", ""),
         F("secret", "Secret: asked at run time, never saved (password)", "bool", False),
-        F("press_enter", "Press Enter after typing", "bool", False)]),
+        F("press_enter", "Press Enter after typing", "bool", False),
+        F("wait_answer", "Then wait until the answer is complete (chat: use with "
+          "press_enter)", "bool", False)]),
     "key": dict(targets=PAGES, help="Press a key or a shortcut (Enter, Control+Shift+X...)",
                 fields=[
         F("keys", "Keys, Playwright syntax, several separated by spaces", "str", "Enter")]),
@@ -316,7 +318,13 @@ SCROLL_JS = """([sel, ms]) => new Promise(done => {
     /auto|scroll/.test(getComputedStyle(e).overflowY);
   const root = document.scrollingElement || document.documentElement;
   let box = null;   // inner container to scroll; null = the window
-  if (el) {
+  const biggest = root => [...root.querySelectorAll('*')].filter(scrollable)
+    .sort((a, b) => b.scrollHeight - a.scrollHeight)[0] || null;
+  if (!el) {
+    // no selector (or no match): the window if it scrolls, else the biggest scrollable block
+    if ((document.scrollingElement || document.documentElement).scrollHeight - innerHeight <= 5)
+      box = biggest(document.body);
+  } else {
     if (scrollable(el)) box = el;
     else {
       // nearest scrollable ancestor (chat thread, side panel...)
@@ -324,8 +332,7 @@ SCROLL_JS = """([sel, ms]) => new Promise(done => {
         if (scrollable(p)) { box = p; break; }
       // else the window if it scrolls, else a scrollable descendant (wrapper selector)
       if (!box && root.scrollHeight - innerHeight <= 5) {
-        box = [...el.querySelectorAll('*')].filter(scrollable)
-          .sort((a, b) => b.scrollHeight - a.scrollHeight)[0] || null;
+        box = biggest(el);
       }
     }
   }
@@ -333,7 +340,7 @@ SCROLL_JS = """([sel, ms]) => new Promise(done => {
   const ease = x => x < .5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2;
   let set, from, to;
   if (box) {
-    set = v => { box.scrollTop = v; };
+    set = v => box.scrollTo({top: v, behavior: 'instant'});
     const max = box.scrollHeight - box.clientHeight;
     if (box !== el && box.contains(el)) {   // element inside the container: show it
       const bt = box.getBoundingClientRect().top, r = el.getBoundingClientRect();
@@ -341,7 +348,7 @@ SCROLL_JS = """([sel, ms]) => new Promise(done => {
       from = Math.min(max, Math.max(0, off - 90));
       to = Math.min(max, Math.max(from, off + r.height - box.clientHeight + 40));
     } else { from = 0; to = max; }          // the container itself, or inside the element
-    box.scrollTop = from;
+    box.scrollTo({top: from, behavior: 'instant'});
   } else {
     const max = root.scrollHeight - innerHeight;
     from = scrollY; to = max;
@@ -1291,6 +1298,8 @@ def page_executor(sc, secrets, context, state):
             ask(st)
         elif kind == "type":
             text = secrets.get(i, st["text"])
+            previous_count = answer_count(page, t["answer_selector"])
+            previous_text = body_text(page, vscode)
             if st["selector"]:
                 field = page.locator(st["selector"]).first
                 field.click()
@@ -1301,6 +1310,8 @@ def page_executor(sc, secrets, context, state):
                 page.keyboard.type(text, delay=delay)
                 if st["press_enter"]:
                     page.keyboard.press("Enter")
+            if st["wait_answer"]:
+                wait_for_answer(page, sc, previous_count, previous_text, scroll=not vscode)
             page.wait_for_timeout(800)
         elif kind == "key":
             for key in st["keys"].split():

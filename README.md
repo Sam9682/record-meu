@@ -74,12 +74,12 @@ The menu shows the scenario and its numbered steps. It accepts these commands:
 | Step       | Targets  | Description and options                                           |
 |------------|----------|-------------------------------------------------------------------|
 | `ask`      | web, vscode | Type a question in the chat box, send it, wait until the answer is complete. Options: `text` |
-| `type`     | web, vscode | Type text in a field. Options: `selector` (empty = the focused element), `text`, `secret` (`true` asks the value at run time, never saved), `press_enter` (`true` presses Enter after typing) |
+| `type`     | web, vscode | Type text in a field. Options: `selector` (empty = the focused element), `text`, `secret` (`true` asks the value at run time, never saved), `press_enter` (`true` presses Enter after typing), `wait_answer` (`true` then waits until the answer is complete, like `ask`; use it with `press_enter` in a chat) |
 | `key`      | web, vscode | Press a key or shortcut. Options: `keys` (Playwright syntax, several separated by spaces, e.g. `Control+Shift+X`) |
 | `click`    | web, vscode | Click an element. Options: `selector`, `wait_answer` (`true` waits until the page stops changing, for AI generation) |
 | `select`   | web      | Choose an option in a drop-down list. Options: `selector`, `option` (visible text) |
 | `wait_for` | web, vscode | Wait until an element is visible. Options: `selector`, `timeout` (max seconds, default 120) |
-| `scroll`   | web, vscode | Scroll slowly through an element or the page. If the element scrolls itself or sits in a scrollable container (chat thread, side panel), that container is scrolled instead of the window; a wrapper whose content scrolls works too. Options: `selector` (empty = whole page), `seconds` (default 10) |
+| `scroll`   | web, vscode | Scroll slowly through an element or the page. If the element scrolls itself or sits in a scrollable container (chat thread, side panel), that container is scrolled instead of the window; a wrapper whose content scrolls works too. Options: `selector` (empty or no match = the window, or the biggest scrollable block when the window doesn't scroll), `seconds` (default 10) |
 | `goto`     | web      | Open a URL in the current tab. Options: `url`                     |
 | `run`      | terminal | Type a command, run it, wait until it finishes. Options: `command`, `timeout` (max seconds, default 300) |
 | `secret`   | terminal | Run a command containing a secret asked at run time. Options: `prompt`, `command` (`{value}` = the secret, displayed as `********`) |

@@ -72,6 +72,7 @@
       "bubble_seconds": 3,
       "secret": false,
       "press_enter": true,
+      "wait_answer": true,
       "speech": "Liste les températures enregistrées dans H A C C P", 
       "speech_language": "fr-FR",
       "speech_voice": "female",
@@ -79,11 +80,11 @@
     },
     {
       "type": "scroll",
-      "selector": ".prose",
+      "selector": "",
       "seconds": 3
     },
     {
-      "type": "type",
+      "type": "ask",
       "selector": "div.ProseMirror[role='textbox']",
       "text": "La température du frigo 1 est 3 degrés actuellement AI-HACCP",
       "bubble": "Demande à CHATGPT à la voix: « la température du frigo 1 est 3 degrés actuellement pour HACCP »",
@@ -98,7 +99,7 @@
     },
     {
       "type": "scroll",
-      "selector": ".prose",
+      "selector": "",
       "seconds": 3
     },
     {
