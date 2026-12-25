@@ -126,7 +126,7 @@ ORIGINAL_STEPS = [
         "bubble": "Questionne chatgpt à la voix: « la température du frigo 1 est 3 degrés actuellement pour ai-haccp »",
         "bubble_target": "div.ProseMirror[role='textbox']",
         "bubble_position": "auto",
-        "bubble_seconds": 3,
+        "bubble_seconds_extra": 3,
         "speech": "La température du frigo 1 est 3 degrés actuellement",
         "speech_language": "fr-FR",
         "speech_voice": "female",

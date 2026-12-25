@@ -160,7 +160,8 @@ stays on screen while the question is typed and the answer streams in.
 | `bubble_target_to_skip` | `0` | Number of visible elements matching `bubble_target` to skip: `2` points at the 3rd visible match. Hidden matches aren't counted. Past the last match = no target (corner) |
 | `bubble_x`        | `-1`    | X of the bubble's top-left corner, in px from the left of the window. `-1` = automatic (from target / position) |
 | `bubble_y`        | `-1`    | Y of the bubble's top-left corner, in px from the top of the window. `-1` = automatic. With a target, the tail is re-aimed from this place towards the target |
-| `bubble_seconds`  | `0`     | Extra seconds the bubble stays after the step, useful for quick steps (`click`, `goto`). If the step navigated to another page, the bubble is shown again there |
+| `bubble_seconds`  | `0`     | Maximum seconds the bubble stays on screen, counted from the start of the step. It then disappears even if the step is still running. `0` = until the step ends |
+| `bubble_seconds_extra` | `0` | Extra seconds the bubble stays after the step ends, useful for quick steps (`click`, `goto`). If the step navigated to another page, the bubble is shown again there. Not applied when the bubble already timed out through `bubble_seconds` |
 
 ```json
 { "type": "ask", "text": "What is OVH OPCP?",

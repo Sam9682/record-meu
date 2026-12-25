@@ -59,7 +59,7 @@
       "type": "key",
       "keys": "Control+Shift+X",
       "hide": false,
-	  "bubble": "open the Extensions Ctrl+Shift+X", "bubble_position": "left", "bubble_seconds": 1
+	  "bubble": "open the Extensions Ctrl+Shift+X", "bubble_position": "left", "bubble_seconds_extra": 1
     },
     {
       "type": "type",
@@ -68,7 +68,7 @@
       "secret": false,
       "press_enter": true,
       "hide": false,
-	  "bubble": "Search shai-dev extension, then install it !", "bubble_target": "textarea", "bubble_seconds": 1
+	  "bubble": "Search shai-dev extension, then install it !", "bubble_target": "textarea", "bubble_seconds_extra": 1
     },
     {
       "type": "wait_for",
@@ -98,7 +98,7 @@
       "type": "ask",
       "text": "hello, list all files in the current folder",
       "hide": false,
-	  "bubble": "Then chat with Olala !",  "bubble_x": 50, "bubble_y": 300, "bubble_seconds": 1
+	  "bubble": "Then chat with Olala !",  "bubble_x": 50, "bubble_y": 300, "bubble_seconds_extra": 1
     }
   ]
 }

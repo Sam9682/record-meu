@@ -69,7 +69,7 @@
       "bubble": "Questionne chatgpt à la voix: « Liste les températures enregistrées dans ai-haccp»",
       "bubble_target": "textarea",
       "bubble_position": "auto",
-      "bubble_seconds": 3,
+      "bubble_seconds_extra": 3,
       "secret": false,
       "press_enter": true,
       "speech": "Liste les températures enregistrées dans HACCP", 
@@ -80,17 +80,16 @@
     {
       "type": "scroll",
       "selector": "",
-      "seconds": 3,
-      "hide": false
+      "seconds": 3
     },
     {
       "type": "type",
-      "selector": "textarea",
+      "selector": "div.ProseMirror[role='textbox']",
       "text": "La température du frigo 1 est 3 degrés actuellement AI-HACCP",
       "bubble": "Questionne chatgpt à la voix: « la température du frigo 1 est 3 degrés actuellement pour ai-haccp »",
-      "bubble_target": "textarea",
+      "bubble_target": "div.ProseMirror[role='textbox']",
       "bubble_position": "auto",
-      "bubble_seconds": 3,
+      "bubble_seconds_extra": 3,
       "speech": "Dit à chatgpt que la température du frigo 1 est de 3 degrés actuellement", 
       "speech_language": "fr-FR",
       "speech_voice": "female",
@@ -100,8 +99,7 @@
     {
       "type": "scroll",
       "selector": "",
-      "seconds": 3,
-      "hide": false
+      "seconds": 3
     },
     {
       "type": "wait",

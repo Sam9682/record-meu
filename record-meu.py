@@ -170,7 +170,11 @@ BUBBLE_FIELDS = [
       "int", -1),
     F("bubble_y", "Bubble: Y of its top-left corner (px from the top, -1 = automatic)",
       "int", -1),
-    F("bubble_seconds", "Bubble: extra seconds it stays after the step", "float", 0),
+    F("bubble_seconds", "Bubble: max seconds it stays on screen from the start of the "
+      "step, then it disappears even if the step is still running (0 = until the step ends)",
+      "float", 0),
+    F("bubble_seconds_extra", "Bubble: extra seconds it stays after the step ends",
+      "float", 0),
 ]
 # Narration (offline text to speech) read aloud when the step starts. It may
 # last longer than the step: it then overlaps the following steps.
@@ -438,6 +442,17 @@ BUBBLE_JS = """([text, sel, pos, px, py, skip]) => {
 
 BUBBLE_EXISTS_JS = "() => !!document.getElementById('__demo_bubble__')"
 BUBBLE_REMOVE_JS = "() => document.getElementById('__demo_bubble__')?.remove()"
+# Remove the current bubble after ms and flag the page, so the extra time after
+# the step is not applied to a bubble that already timed out.
+BUBBLE_EXPIRE_JS = """(ms) => {
+  delete document.documentElement.dataset.bubbleExpired;
+  const el = document.getElementById('__demo_bubble__');
+  if (!el) return;
+  setTimeout(() => {
+    if (el.isConnected) { el.remove(); document.documentElement.dataset.bubbleExpired = '1'; }
+  }, ms);
+}"""
+BUBBLE_EXPIRED_JS = "() => document.documentElement.dataset.bubbleExpired === '1'"
 
 
 def show_bubble(page, text, target="", position="auto", x=-1, y=-1, skip=0):
@@ -469,23 +484,31 @@ def step_bubble_start(page, st):
     """Show the bubble attached to a step (if any) before the step runs."""
     if page is not None and st.get("bubble") and not st["hide"]:
         show_step_bubble(page, st)
+        if st.get("bubble_seconds", 0) > 0:
+            try:
+                page.evaluate(BUBBLE_EXPIRE_JS, st["bubble_seconds"] * 1000)
+            except PlaywrightError:
+                pass
         return True
     return False
 
 
 def step_bubble_end(first_page, page, st):
-    """Keep the step's bubble bubble_seconds more, then remove it.
+    """Keep the step's bubble bubble_seconds_extra more, then remove it.
 
     The step may have navigated (goto, link click) or switched tab, which
     drops the bubble: it is shown again on the current page for the extra time.
+    A bubble that already timed out (bubble_seconds) is not shown again.
     """
-    if page is not None and st["bubble_seconds"] > 0:
+    if page is not None and st["bubble_seconds_extra"] > 0:
         try:
-            if not page.evaluate(BUBBLE_EXISTS_JS):
+            expired = page.evaluate(BUBBLE_EXPIRED_JS)
+            if not expired and not page.evaluate(BUBBLE_EXISTS_JS):
                 show_step_bubble(page, st)
         except PlaywrightError:
-            pass
-        page.wait_for_timeout(st["bubble_seconds"] * 1000)
+            expired = False
+        if not expired:
+            page.wait_for_timeout(st["bubble_seconds_extra"] * 1000)
     for pg in {id(first_page): first_page, id(page): page}.values():
         if pg is not None:
             remove_bubble(pg)
