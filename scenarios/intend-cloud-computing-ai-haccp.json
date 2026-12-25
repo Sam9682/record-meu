@@ -51,9 +51,9 @@
     },
     {
       "type": "title",
-      "text": "AI HACCP : l'informatique intentionnelle",
-      "subtitle": "GenAI Intend Cloud Computing AI HACCP",
-      "speech": "La fin des interfaces web et IHM dans l'informatique", 
+      "text": "L'informatique intentionnelle",
+      "subtitle": "CHATGPT remplace vos interfaces WEB",
+      "speech": "Utilisez tchate G P T pour utiliser vos applications", 
       "speech_language": "fr-FR",
       "speech_voice": "female",
       "seconds": 5,
@@ -73,7 +73,7 @@
       "secret": false,
       "press_enter": true,
       "wait_answer": true,
-      "speech": "Liste les températures enregistrées de H-A-C-C-P", 
+      "speech": "Dit à tchate G P T de lister les températures enregistrées", 
       "speech_language": "fr-FR",
       "speech_voice": "female",
       "hide": false
@@ -81,10 +81,10 @@
     {
       "type": "scroll",
       "selector": "[data-virtualized-turn]:last-child",
-      "seconds": 3
+      "seconds": 2
     },
     {
-      "type": "ask",
+      "type": "type",
       "selector": "div.ProseMirror[role='textbox']",
       "text": "La température du frigo 1 est de 3 degrés",
       "bubble": "Utilise le micro et dit à CHATGPT : « température du frigo 1 est de 3 degrés »",
@@ -101,12 +101,16 @@
     {
       "type": "scroll",
       "selector": "[data-virtualized-turn]:last-child",
-      "seconds": 3
+      "seconds": 2
     },
     {
       "type": "wait",
       "seconds": 3,
       "hide": false,
+      "bubble": "Maintenant accédons au Backend qui enregistre toutes vos températures, ou les restitue",
+      "bubble_target": "",
+      "bubble_position": "auto",
+      "bubble_seconds": 3,
       "speech": "Maintenant accédons au back-inde, l'ancienne informatique de type site web", 
       "speech_language": "fr-FR",
       "speech_voice": "female"
@@ -131,12 +135,12 @@
     {
       "type": "click",
       "selector": "text=/Dashboard/i",
-      "wait_answer": true,
+      "wait_answer": false,
       "hide": false
     },
     {
       "type": "wait",
-      "seconds": 2,
+      "seconds": 4,
       "speech": "le back inde dans le claoud enregistre les données dans une base de données sauvegardée", 
       "speech_language": "fr-FR",
       "speech_voice": "female",
@@ -145,12 +149,12 @@
     {
       "type": "click",
       "selector": "text=/Temperature Logs/i",
-      "wait_answer": true,
+      "wait_answer": false,
       "hide": false
     },
     {
       "type": "wait",
-      "seconds": 2,
+      "seconds": 5,
       "speech": "les informations dictées à tchate G P T sont archivées dans un seveur du cloud sécurisé", 
       "speech_language": "fr-FR",
       "speech_voice": "female",
