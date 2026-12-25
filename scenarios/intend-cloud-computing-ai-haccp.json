@@ -23,7 +23,7 @@
     "typing_delay_ms": 30,
     "pause_after_step": 1,
     "max_wait_per_answer": 30,
-    "answer_stable_for": 4,
+    "answer_stable_for": 1,
     "manual_timeout": 30
   },
   "output": {
@@ -52,8 +52,8 @@
     {
       "type": "title",
       "text": "L'informatique intentionnelle",
-      "subtitle": "CHATGPT remplace vos interfaces WEB",
-      "speech": "Utilisez tchate G P T pour utiliser vos applications", 
+      "subtitle": "CHATGPT remplace vos interfaces WEB dans un restaurant",
+      "speech": "Restaurateurs, utilisez tchate G P T pour utiliser vos applications", 
       "speech_language": "fr-FR",
       "speech_voice": "female",
       "seconds": 5,

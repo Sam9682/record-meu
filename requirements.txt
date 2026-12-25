@@ -6,3 +6,7 @@ imageio-ffmpeg>=0.4
 
 # Optional: offline text to speech for step narration (voices download on first use)
 piper-tts>=1.3
+
+# Optional: natural Microsoft neural voices for step narration (default engine, needs Internet).
+# Without it, narration falls back to Piper.
+edge-tts>=6.1

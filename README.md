@@ -187,13 +187,25 @@ steps. In VS Code, the tail can only point at the main window: elements inside
 webviews (extension panels) live in iframes, so the bubble falls back to a
 corner. Bubble keys are only written to the scenario file when `bubble` is set.
 
-### Narration (offline text to speech)
+### Narration (text to speech)
 
-Any step can be narrated with a female or male synthetic voice
-([Piper](https://github.com/OHF-Voice/piper1-gpl), fully offline). The voice
-is read when the step starts and is mixed into the **MP4** (a GIF has no sound),
-over the background music if any. A narration longer than its step simply
-overlaps the following steps. Hidden steps are not narrated.
+Any step can be narrated with a female or male synthetic voice. Two engines
+are available, chosen by the `tts_engine` output setting:
+
+- `edge` (default): natural Microsoft neural voices through
+  [edge-tts](https://github.com/rany2/edge-tts). Free, no API key, but it
+  **needs an Internet connection**. Requires `pip install edge-tts`.
+- `piper`: [Piper](https://github.com/OHF-Voice/piper1-gpl), fully **offline**
+  but more robotic. Requires `pip install piper-tts`.
+
+Piper remains the offline option and the automatic fallback: if `edge-tts` is
+not installed, or if a request to Edge fails (no Internet, service error), a
+warning is printed and the affected narration is generated with Piper instead.
+Set `tts_engine` to `piper` to stay offline and never call Edge.
+
+The voice is read when the step starts and is mixed into the **MP4** (a GIF has
+no sound), over the background music if any. A narration longer than its step
+simply overlaps the following steps. Hidden steps are not narrated.
 
 | Field          | Default  | Description                                    |
 |----------------|----------|------------------------------------------------|
@@ -205,11 +217,29 @@ overlaps the following steps. Hidden steps are not narrated.
   "speech": "We ask the oracle what OPCP is.", "speech_voice": "male" }
 ```
 
-Output settings: `tts_language` (`fr`, `en`, `es`, `de`), `tts_voice_female` /
-`tts_voice_male` (a Piper voice name such as `en_US-lessac-medium`, empty = the
-language default), `tts_speed` (1.0 = normal) and `tts_volume`. Voice models
-are downloaded once into `voices/` the first time they are needed, then
-everything runs offline. Requires `pip install piper-tts`.
+Output settings: `tts_engine` (`edge` or `piper`), `tts_language` (`fr`, `en`,
+`es`, `de`), `tts_voice_female` / `tts_voice_male` (a voice name, empty = the
+language default), `tts_speed` (1.0 = normal) and `tts_volume`.
+
+Default Edge voices per language (used when `tts_voice_female` / `tts_voice_male`
+is empty):
+
+| Language | Female                              | Male                              |
+|----------|-------------------------------------|-----------------------------------|
+| `fr`     | `fr-FR-VivienneMultilingualNeural`  | `fr-FR-RemyMultilingualNeural`    |
+| `en`     | `en-US-AriaNeural`                  | `en-US-GuyNeural`                 |
+| `es`     | `es-ES-ElviraNeural`                | `es-ES-AlvaroNeural`              |
+| `de`     | `de-DE-KatjaNeural`                 | `de-DE-ConradNeural`              |
+
+With the Edge engine, a custom voice name must be an Edge voice (it contains
+`Neural`, for example `fr-FR-DeniseNeural`); any other value, such as a Piper
+name, is ignored and the default above is used. An unknown language uses the
+English voices. `tts_speed` is converted to an Edge rate (1.2 = +20%, limited to
+-50%..+100%).
+
+With the Piper engine, a custom voice is a Piper voice name such as
+`en_US-lessac-medium`. Voice models are downloaded once into `voices/` the
+first time they are needed, then everything runs offline.
 
 ### Example
 
@@ -251,7 +281,7 @@ complete once it has stopped changing for this long), `manual_timeout`
 
 **Output:** `name`, `width` / `height`, `mp4`, `music` (audio file mixed into
 the MP4: looped, faded out at the end, path relative to the script; empty means
-no sound), `music_volume` (default 0.25), `tts_language`, `tts_voice_female`,
+no sound), `music_volume` (default 0.25), `tts_engine`, `tts_language`, `tts_voice_female`,
 `tts_voice_male`, `tts_speed`, `tts_volume` (see Narration), `gif`, `gif_speed`, `gif_fps`,
 `gif_width`, `delete_raw` (delete the raw `.webm`, which may still show the
 hidden steps), `browser_path` (empty means use Playwright's own Chromium).

@@ -129,6 +129,15 @@ TTS_VOICES = {
 }
 VOICES_DIR = SCRIPT_DIR / "voices"
 
+# Edge TTS neural voices (Microsoft, Internet required), same languages as TTS_VOICES
+EDGE_VOICES = {
+    "fr": {"female": "fr-FR-VivienneMultilingualNeural",
+           "male": "fr-FR-RemyMultilingualNeural"},
+    "en": {"female": "en-US-AriaNeural", "male": "en-US-GuyNeural"},
+    "es": {"female": "es-ES-ElviraNeural", "male": "es-ES-AlvaroNeural"},
+    "de": {"female": "de-DE-KatjaNeural", "male": "de-DE-ConradNeural"},
+}
+
 OUTPUT_FIELDS = [
     F("name", "Output file name (no extension)", "str", "demo"),
     F("width", "Video width (px)", "int", 1280),
@@ -137,7 +146,9 @@ OUTPUT_FIELDS = [
     F("music", "Background music file for the MP4 (relative to this script; "
       "empty = none). Looped, faded out at the end", "str", ""),
     F("music_volume", "Background music volume (1.0 = original)", "float", 0.25),
-    F("tts_language", "Narration (text to speech, offline Piper): voice language",
+    F("tts_engine", "Narration: engine (edge = natural Microsoft voices, needs "
+      "Internet; piper = offline)", "choice", "edge", ["edge", "piper"]),
+    F("tts_language", "Narration (text to speech): voice language",
       "choice", "fr", list(TTS_VOICES)),
     F("tts_voice_female", "Narration: Piper voice used for 'female' (empty = default "
       "of the language)", "str", ""),
@@ -176,7 +187,7 @@ BUBBLE_FIELDS = [
     F("bubble_seconds_extra", "Bubble: extra seconds it stays after the step ends",
       "float", 0),
 ]
-# Narration (offline text to speech) read aloud when the step starts. It may
+# Narration (text to speech) read aloud when the step starts. It may
 # last longer than the step: it then overlaps the following steps.
 SPEECH_FIELDS = [
     F("speech", "Narration read aloud when the step starts (empty = none)", "str", ""),
@@ -1993,6 +2004,22 @@ def voice_name(out, voice):
     return custom or TTS_VOICES.get(out.get("tts_language", "fr"), TTS_VOICES["en"])[voice]
 
 
+def edge_voice_name(out, voice):
+    """Edge TTS voice name for 'female' / 'male'. A custom name is used only if it
+    contains 'Neural' (otherwise it is a Piper name); else the language default,
+    else the English one."""
+    custom = out.get(f"tts_voice_{voice}", "")
+    if custom and "Neural" in custom:
+        return custom
+    return EDGE_VOICES.get(out.get("tts_language", "fr"), EDGE_VOICES["en"])[voice]
+
+
+def edge_rate(speed):
+    """Edge TTS rate string ('+20%') from a speed factor, clamped to -50..+100."""
+    pct = max(-50, min(100, round((float(speed) - 1) * 100)))
+    return f"{pct:+d}%"
+
+
 def ensure_voice(name):
     """Path of the Piper model `name`; downloaded once into voices/ if missing."""
     model = VOICES_DIR / f"{name}.onnx"
@@ -2004,29 +2031,70 @@ def ensure_voice(name):
     return model
 
 
+def piper_synthesize(text, name, cfg, path, voices):
+    """Write `text` as a WAV at `path` with the Piper voice `name`. `voices` is a
+    dict used as cache of the loaded voices. Raises on failure."""
+    from piper import PiperVoice
+    if name not in voices:
+        voices[name] = PiperVoice.load(ensure_voice(name))
+    with wave.open(str(path), "wb") as fh:
+        voices[name].synthesize_wav(text, fh, syn_config=cfg)
+
+
+def edge_synthesize(text, voice, rate, path):
+    """Write `text` as an MP3 at `path` with the Edge TTS voice `voice` and rate
+    (e.g. '+20%'). Raises on failure (ImportError, network, invalid voice...)."""
+    import asyncio
+    import edge_tts
+    asyncio.run(edge_tts.Communicate(text, voice, rate=rate).save(str(path)))
+
+
 def synthesize_cues(cues, out, folder):
-    """Generate one WAV per narration cue with Piper (offline).
-    Returns [(seconds in the video, wav path)]; cues that fail are skipped."""
+    """Generate one audio clip per narration cue (MP3 with Edge TTS, WAV with Piper).
+    Engine = out["tts_engine"]; with "edge", each cue falls back to Piper if Edge
+    TTS is missing or fails. Returns [(seconds in the video, clip path)]; blank
+    cues and cues that fail with every engine are skipped."""
+    use_edge = out.get("tts_engine", "edge") == "edge"
+    if use_edge:
+        try:
+            import edge_tts  # noqa: F401  (only to check it is installed)
+        except ImportError:
+            print("!!! edge-tts is not installed (pip install edge-tts) - using Piper")
+            use_edge = False
+    speed = float(out.get("tts_speed", 1.0))
     try:
-        from piper import PiperVoice, SynthesisConfig
+        from piper import SynthesisConfig
+        cfg = SynthesisConfig(length_scale=1.0 / max(speed, 0.1))
     except ImportError:
-        print("!!! piper-tts is not installed (pip install piper-tts) - no narration")
-        return []
-    cfg = SynthesisConfig(length_scale=1.0 / max(float(out.get("tts_speed", 1.0)), 0.1))
+        cfg = None  # piper_synthesize raises for each cue that needs it
+    rate = edge_rate(speed)
     voices, clips = {}, []
     for i, (start, text, voice) in enumerate(cues):
+        if not text or not text.strip():
+            continue
+        if use_edge:
+            mp3 = folder / f"speech_{i}.mp3"
+            try:
+                edge_synthesize(text, edge_voice_name(out, voice), rate, mp3)
+                clips.append((start, mp3))
+                continue
+            except Exception as e:  # no network, service error, invalid voice...
+                print(f"    ! narration {i + 1}: Edge TTS failed ({short(e, 200)}), using Piper")
+                try:
+                    mp3.unlink()
+                except OSError:
+                    pass
+        wav = folder / f"speech_{i}.wav"
         try:
-            name = voice_name(out, voice)
-            if name not in voices:
-                voices[name] = PiperVoice.load(ensure_voice(name))
-            wav = folder / f"speech_{i}.wav"
-            with wave.open(str(wav), "wb") as fh:
-                voices[name].synthesize_wav(text, fh, syn_config=cfg)
+            piper_synthesize(text, voice_name(out, voice), cfg, wav, voices)
             clips.append((start, wav))
-        except Exception as e:  # missing voice, no network for the first download...
+        except Exception as e:  # piper missing, missing voice, no network for the download...
             print(f"    ! narration {i + 1} skipped: {short(e, 200)}")
+            try:
+                wav.unlink()
+            except OSError:
+                pass
     return clips
-
 
 def add_audio(ffmpeg, mp4, out, cues):
     """Add the background music and / or the narration to the MP4 (the video is
@@ -2180,7 +2248,7 @@ def scenario_help():
         out += _help_fields(spec["fields"], "      ")
     out += ["", "OPTIONS COMMON TO EVERY STEP:"]
     out += _help_fields([HIDE], "  ")
-    out.append("  Narration (offline text to speech with Piper, read when the step starts;")
+    out.append("  Narration (text to speech, Edge or Piper, read when the step starts;")
     out.append("  it may overlap the next steps; not on hidden steps; MP4 only):")
     out += _help_fields(SPEECH_FIELDS, "    ")
     out.append("  Speech bubble (shown while the step runs, not on hidden steps):")
