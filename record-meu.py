@@ -30,6 +30,7 @@ import copy
 import ctypes
 import getpass
 import json
+import math
 import os
 import queue
 import re
@@ -138,6 +139,9 @@ EDGE_VOICES = {
     "de": {"female": "de-DE-KatjaNeural", "male": "de-DE-ConradNeural"},
 }
 
+SPEAKER_POSITIONS = ["top-left", "top-right", "bottom-left", "bottom-right"]
+IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
+
 OUTPUT_FIELDS = [
     F("name", "Output file name (no extension)", "str", "demo"),
     F("width", "Video width (px)", "int", 1280),
@@ -156,6 +160,20 @@ OUTPUT_FIELDS = [
       "the language)", "str", ""),
     F("tts_speed", "Narration: speaking speed (1.0 = normal, 1.2 = faster)", "float", 1.0),
     F("tts_volume", "Narration volume (1.0 = original)", "float", 1.0),
+    F("speaker", "Show an animated photo of a speaker in a corner of the MP4 "
+      "(moves with the narration)", "bool", False),
+    F("speaker_folder", "Speaker: photo folder (relative to this script)", "str",
+      "photo-speaker"),
+    F("speaker_photo", "Speaker: photo file name in the folder (empty = first "
+      "image in alphabetical order; png, jpg, jpeg, webp)", "str", ""),
+    F("speaker_position", "Speaker: corner of the video", "choice", "bottom-right",
+      SPEAKER_POSITIONS),
+    F("speaker_size", "Speaker: photo width in percent of the video width (5 to 50)",
+      "int", 18),
+    F("speaker_margin", "Speaker: distance in px between the photo and the video "
+      "edges", "int", 20),
+    F("speaker_motion", "Speaker: movement strength (0 = still, 1.0 = normal)",
+      "float", 1.0),
     F("gif", "Export GIF", "bool", True),
     F("gif_speed", "GIF speed factor", "float", 2.0),
     F("gif_fps", "GIF frames per second", "int", 10),
@@ -2089,6 +2107,124 @@ def run_terminal(sc, secrets, raw):
 
 
 # --------------------------------------------------------------------------
+# Speaker overlay geometry
+# --------------------------------------------------------------------------
+if "SPEAKER_MAX_SCALE" not in globals():
+    SPEAKER_MAX_SCALE = 0.08
+if "SPEAKER_MAX_SHIFT" not in globals():
+    SPEAKER_MAX_SHIFT = 0.03  # fraction of overlay height
+
+
+def overlay_geometry(position, size_pct, margin, video_w, video_h, photo_w, photo_h):
+    """Return (x, y, w, h) of the base overlay box.
+
+    The box has the photo aspect ratio, sits in the requested corner at
+    `margin` pixels from the two nearest edges, and is shrunk if needed so
+    that the maximally animated box (scale 1 + SPEAKER_MAX_SCALE, centred on
+    the base box, raised by SPEAKER_MAX_SHIFT * h) stays inside the frame.
+    """
+    size_pct = max(5, min(50, size_pct))
+    margin = max(0, int(margin))
+    w = max(1, round(video_w * size_pct / 100))
+
+    def extents(w):
+        h = max(1, round(w * photo_h / photo_w))
+        ex = math.ceil(w * SPEAKER_MAX_SCALE / 2)
+        grow = math.ceil(h * SPEAKER_MAX_SCALE / 2)
+        up = grow + math.ceil(h * SPEAKER_MAX_SHIFT)
+        return h, ex, up, grow
+
+    def fits(w):
+        h, ex, up, down = extents(w)
+        return (w + 2 * max(margin, ex) <= video_w
+                and h + max(margin, up) + max(margin, down) <= video_h)
+
+    while w > 1 and not fits(w):
+        w -= 1
+    while margin > 0 and not fits(w):  # frame too small for the margin: reduce it
+        margin -= 1
+    h, ex, up, down = extents(w)
+    left = position.endswith("left")
+    top = position.startswith("top")
+    x = max(margin, ex) if left else video_w - w - max(margin, ex)
+    y = max(margin, up) if top else video_h - h - max(margin, down)
+    return x, y, w, h
+
+
+# --------------------------------------------------------------------------
+# Speaker photo: loudness envelope and frame transform
+# --------------------------------------------------------------------------
+if "SPEAKER_MAX_SCALE" not in globals():
+    SPEAKER_MAX_SCALE = 0.08
+if "SPEAKER_MAX_SHIFT" not in globals():
+    SPEAKER_MAX_SHIFT = 0.03  # fraction of overlay height
+
+_ENVELOPE_SILENCE_FLOOR = 1e-3
+_ENVELOPE_ATTACK = 0.6
+_ENVELOPE_RELEASE = 0.2
+
+
+def compute_envelope(samples, sample_rate, fps, n_frames):
+    """Per-video-frame loudness in 0..1: windowed RMS / peak RMS, smoothed."""
+    n_frames = max(0, int(n_frames))
+    if n_frames == 0:
+        return []
+    n = len(samples)
+    if n == 0 or sample_rate <= 0 or fps <= 0:
+        return [0.0] * n_frames
+    win = sample_rate / fps
+    rms = []
+    for i in range(n_frames):
+        a = int(round(i * win))
+        b = min(n, int(round((i + 1) * win)))
+        if b <= a:
+            rms.append(0.0)
+            continue
+        acc = 0.0
+        for k in range(a, b):
+            v = float(samples[k])
+            acc += v * v
+        rms.append((acc / (b - a)) ** 0.5)
+    peak = max(rms)
+    if not peak >= _ENVELOPE_SILENCE_FLOOR:
+        return [0.0] * n_frames
+    out = []
+    prev = 0.0
+    for r in rms:
+        x = r / peak
+        alpha = _ENVELOPE_ATTACK if x > prev else _ENVELOPE_RELEASE
+        prev = prev + alpha * (x - prev)
+        out.append(min(1.0, max(0.0, prev)))
+    return out
+
+
+def frame_transform(level, motion):
+    """Return (scale, dy) for a loudness level; dy is a fraction of height, upward negative."""
+    return (1.0 + SPEAKER_MAX_SCALE * motion * level,
+            -SPEAKER_MAX_SHIFT * motion * level)
+
+
+# --------------------------------------------------------------------------
+# Speaker photo resolution
+# --------------------------------------------------------------------------
+def resolve_speaker_photo(out, script_dir):
+    """Speaker photo path, or None. Uses speaker_folder/speaker_photo when that file
+    exists; when speaker_photo is empty, the first image (sorted by name) of the folder."""
+    folder = Path(out.get("speaker_folder") or "photo-speaker")
+    if not folder.is_absolute():
+        folder = Path(script_dir) / folder
+    name = out.get("speaker_photo") or ""
+    if name:
+        path = folder / name
+        return path if path.is_file() else None
+    if not folder.is_dir():
+        return None
+    images = sorted(p for p in folder.iterdir()
+                    if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS)
+    return images[0] if images else None
+
+
+# --------------------------------------------------------------------------
 # Export
 # --------------------------------------------------------------------------
 def find_ffmpeg():
@@ -2200,11 +2336,15 @@ def synthesize_cues(cues, out, folder):
                 pass
     return clips
 
-def add_audio(ffmpeg, mp4, out, cues):
+def add_audio(ffmpeg, mp4, out, cues, narration_wav=None):
     """Add the background music and / or the narration to the MP4 (the video is
     copied, not re-encoded). Music: looped, faded out over the last 2 s.
     Narration clips start at their cue and may overlap each other. On any
-    problem the MP4 is left without sound."""
+    problem the MP4 is left without sound.
+    When narration_wav is given and narration clips exist, the narration-only
+    mix (no music, video length) is also written there. Returns that Path when
+    the file was written, else None."""
+    narration_written = None
     track = None
     if out.get("music"):
         track = Path(out["music"])
@@ -2218,7 +2358,7 @@ def add_audio(ffmpeg, mp4, out, cues):
     m = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", probe.stderr)
     if not m:
         print("!!! Could not read the video length - MP4 left without sound")
-        return
+        return None
     length = int(m[1]) * 3600 + int(m[2]) * 60 + float(m[3])
     tmp = mp4.with_name(mp4.stem + "_audio.mp4")
     workdir = mp4.with_name(mp4.stem + "_speech")
@@ -2228,7 +2368,29 @@ def add_audio(ffmpeg, mp4, out, cues):
             workdir.mkdir(exist_ok=True)
             clips = synthesize_cues(cues, out, workdir)
         if not track and not clips:
-            return
+            return None
+        if narration_wav is not None and clips:
+            # narration alone (no music), same timing / volume as the final mix,
+            # padded or trimmed to the video length
+            ncmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y"]
+            nchains, nmix = [], []
+            for k, (start, wav) in enumerate(clips):
+                ncmd += ["-i", str(wav)]
+                ms = int(start * 1000)
+                nchains.append(f"[{k}:a]aresample=44100,adelay={ms}|{ms},"
+                               f"volume={out['tts_volume']}[n{k}]")
+                nmix.append(f"[n{k}]")
+            nchains.append("".join(nmix) + f"amix=inputs={len(nmix)}:normalize=0:"
+                           "dropout_transition=0,apad[nout]")
+            ncmd += ["-filter_complex", ";".join(nchains), "-map", "[nout]",
+                     "-t", f"{length:.2f}", str(narration_wav)]
+            try:
+                Path(narration_wav).parent.mkdir(parents=True, exist_ok=True)
+                subprocess.run(ncmd, check=True)
+                narration_written = Path(narration_wav)
+            except (subprocess.CalledProcessError, OSError) as e:
+                Path(narration_wav).unlink(missing_ok=True)
+                print(f"    ! narration track not written ({short(e, 150)})")
         cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", str(mp4)]
         chains, mix = [], []
         n = 1
@@ -2257,11 +2419,163 @@ def add_audio(ffmpeg, mp4, out, cues):
         tmp.replace(mp4)
         print("    audio added:" + (f" music {track.name}" if track else "") +
               (f" narration x{len(clips)}" if clips else ""))
+        return narration_written
     except (subprocess.CalledProcessError, OSError) as e:
         tmp.unlink(missing_ok=True)
         print(f"!!! ffmpeg could not add the audio ({short(e, 150)}) - MP4 left without sound")
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
+
+
+SPEAKER_FPS = 25
+
+
+def read_pcm(ffmpeg, wav):
+    """Decode `wav` to mono signed 16-bit at 16 kHz through ffmpeg stdout.
+    Returns (samples as array('h'), sample_rate). Raises on ffmpeg failure."""
+    from array import array
+    rate = 16000
+    r = subprocess.run([ffmpeg, "-hide_banner", "-loglevel", "error", "-i", str(wav),
+                        "-f", "s16le", "-acodec", "pcm_s16le", "-ac", "1",
+                        "-ar", str(rate), "-"],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
+    samples = array("h")
+    data = r.stdout
+    samples.frombytes(data[:len(data) - len(data) % 2])
+    if sys.byteorder == "big":
+        samples.byteswap()
+    return samples, rate
+
+
+def add_speaker(ffmpeg, mp4, out, narration_wav):
+    """Draw the animated speaker photo on the MP4 (video re-encoded, audio copied).
+    The photo grows / rises with the loudness of `narration_wav` (static when it
+    is None or missing). Never raises: on any failure a warning is printed and the
+    previous MP4 is kept. `narration_wav` is deleted at the end."""
+    mp4 = Path(mp4)
+    tmp = mp4.with_name(mp4.stem + "_speaker.mp4")
+    errlog = None
+    proc = None
+    try:
+        photo = resolve_speaker_photo(out, SCRIPT_DIR)
+        if photo is None:
+            print("!!! Speaker photo not found - MP4 left without speaker overlay")
+            return
+        try:
+            from PIL import Image, ImageDraw
+        except ImportError:
+            print("!!! Pillow is not installed (pip install pillow) - "
+                  "MP4 left without speaker overlay")
+            return
+        try:
+            with Image.open(photo) as im:
+                img = im.convert("RGBA")
+        except Exception as e:
+            print(f"!!! Speaker photo cannot be decoded ({short(e, 150)}) - "
+                  "MP4 left without speaker overlay")
+            return
+
+        probe = subprocess.run([ffmpeg, "-hide_banner", "-i", str(mp4)],
+                               capture_output=True, text=True)
+        md = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", probe.stderr)
+        ms = re.search(r"Video:.*?,\s*(\d{2,5})x(\d{2,5})", probe.stderr)
+        if not md or not ms:
+            print("!!! Could not read the video size / length - "
+                  "MP4 left without speaker overlay")
+            return
+        length = int(md[1]) * 3600 + int(md[2]) * 60 + float(md[3])
+        video_w, video_h = int(ms[1]), int(ms[2])
+        n_frames = max(1, math.ceil(length * SPEAKER_FPS))
+
+        motion = max(0.0, float(out.get("speaker_motion", 1.0)))
+        samples = None
+        rate = 16000
+        if narration_wav is not None and Path(narration_wav).is_file():
+            samples, rate = read_pcm(ffmpeg, narration_wav)
+        levels = (compute_envelope(samples, rate, SPEAKER_FPS, n_frames)
+                  if samples is not None else [0.0] * n_frames)
+
+        x, y, w, h = overlay_geometry(
+            out.get("speaker_position", "bottom-right"),
+            float(out.get("speaker_size", 18)), int(out.get("speaker_margin", 20)),
+            video_w, video_h, img.width, img.height)
+        # canvas = the box at maximum animation (same extents as overlay_geometry)
+        ex = math.ceil(w * SPEAKER_MAX_SCALE / 2)
+        grow = math.ceil(h * SPEAKER_MAX_SCALE / 2)
+        up = grow + math.ceil(h * SPEAKER_MAX_SHIFT)
+        cw, ch = w + 2 * ex, h + up + grow
+        ox, oy = x - ex, y - up
+        if ox < 0 or oy < 0 or ox + cw > video_w or oy + ch > video_h:
+            print("!!! Speaker overlay does not fit in the video - "
+                  "MP4 left without speaker overlay")
+            return
+
+        base = img.resize((w, h), Image.LANCZOS)
+        ImageDraw.Draw(base).rectangle([0, 0, w - 1, h - 1],
+                                       outline=(255, 255, 255, 255), width=2)
+        scaled_cache = {}
+        raw_cache = {}
+
+        def render(level):
+            scale, dy = frame_transform(level, motion)
+            sw, sh = max(1, round(w * scale)), max(1, round(h * scale))
+            left = round(ex + w / 2 - sw / 2)
+            top = round(up + h / 2 + dy * h - sh / 2)
+            key = (sw, sh, left, top)
+            data = raw_cache.get(key)
+            if data is None:
+                pic = scaled_cache.get((sw, sh))
+                if pic is None:
+                    pic = base if (sw, sh) == (w, h) else base.resize((sw, sh), Image.LANCZOS)
+                    scaled_cache[(sw, sh)] = pic
+                canvas = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+                canvas.paste(pic, (left, top))
+                data = canvas.tobytes()
+                if len(raw_cache) < 256:
+                    raw_cache[key] = data
+            return data
+
+        import tempfile
+        errlog = tempfile.TemporaryFile()
+        cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", str(mp4),
+               "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{cw}x{ch}",
+               "-framerate", str(SPEAKER_FPS), "-i", "-",
+               "-filter_complex",
+               f"[0:v][1:v]overlay={ox}:{oy}:format=auto:shortest=1,format=yuv420p[v]",
+               "-map", "[v]", "-map", "0:a?",
+               "-c:v", "libx264", "-pix_fmt", "yuv420p", "-color_range", "tv",
+               "-crf", "23", "-c:a", "copy", "-movflags", "+faststart", str(tmp)]
+        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=errlog)
+        try:
+            for i in range(n_frames + 2):  # a little longer than the video: shortest=1 ends it
+                proc.stdin.write(render(levels[min(i, n_frames - 1)]))
+        except (BrokenPipeError, OSError):
+            pass  # ffmpeg stopped reading (end of the main video, or an error)
+        try:
+            proc.stdin.close()
+        except OSError:
+            pass
+        code = proc.wait()
+        if code != 0:
+            errlog.seek(0)
+            msg = errlog.read().decode("utf-8", "replace").strip()
+            raise RuntimeError(f"ffmpeg exited with {code}: {short(msg, 200)}")
+        tmp.replace(mp4)
+        print(f"    speaker overlay added: {photo.name}")
+    except Exception as e:
+        print(f"!!! Speaker overlay failed ({short(e, 200)}) - MP4 kept without it")
+    finally:
+        if proc is not None and proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        if errlog is not None:
+            errlog.close()
+        try:
+            tmp.unlink(missing_ok=True)
+            if narration_wav is not None:
+                Path(narration_wav).unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def convert(webm, cuts, out, name):
@@ -2290,8 +2604,21 @@ def convert(webm, cuts, out, name):
                         f"{name}.mp4"], check=True)
         done.append(f"{name}.mp4")
         cues = getattr(cuts, "cues", [])
-        if out.get("music") or cues:
-            add_audio(ffmpeg, Path(f"{name}.mp4"), out, cues)
+        mp4_path = Path(f"{name}.mp4")
+        # kept outside the <name>_speech workdir, which add_audio deletes
+        narration_wav = (mp4_path.with_name(mp4_path.stem + "_narration.wav")
+                         if out.get("speaker") else None)
+        try:
+            written = None
+            if out.get("music") or cues:
+                written = add_audio(ffmpeg, mp4_path, out, cues,
+                                    narration_wav if cues else None)
+            if out.get("speaker"):
+                # add_speaker deletes the narration wav itself; None = static photo
+                add_speaker(ffmpeg, mp4_path, out, written)
+        finally:
+            if narration_wav is not None:
+                narration_wav.unlink(missing_ok=True)
     if out["gif"]:
         filters = (f"{base},setpts=PTS/{out['gif_speed']},fps={out['gif_fps']},"
                    f"scale={out['gif_width']}:-1:flags=lanczos")

@@ -39,7 +39,14 @@
     "browser_path": "/snap/chromium/current/usr/lib/chromium-browser/chrome",
     "music": "music/maksym_dudchyk-smile-in-autumn-instrumental-piano-background-music-for-video-30-sec-404799.mp3", 
     "music_loop": true,
-    "music_volume": 0.30
+    "music_volume": 0.30,
+    "speaker": true,
+    "speaker_folder": "photo-speaker",
+    "speaker_photo": "Sam01.jpeg",
+    "speaker_position": "bottom-right",
+    "speaker_size": 18,
+    "speaker_margin": 20,
+    "speaker_motion": 1.0
   },
   "steps": [
     {
@@ -60,7 +67,8 @@
       "font_size": 64,
       "typewriter": false,
       "typewriter_ms": 70,
-      "hide": false
+      "hide": false,
+      "display_3_dots_moving": true
     },
     {
       "type": "type",
@@ -96,7 +104,8 @@
       "speech_voice": "female",
       "hide": false,
       "press_enter": true,
-      "wait_answer": true
+      "wait_answer": true,
+      "display_3_dots_moving": true
     },
     {
       "type": "scroll",

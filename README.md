@@ -264,6 +264,43 @@ With the Piper engine, a custom voice is a Piper voice name such as
 `en_US-lessac-medium`. Voice models are downloaded once into `voices/` the
 first time they are needed, then everything runs offline.
 
+### Speaker photo
+
+The MP4 can show a photo of a presenter in a corner of the video. The photo
+moves while the narration is spoken, so it looks like a person talking to the
+viewers. The overlay is configured in the `output` section and is off by
+default.
+
+| Field              | Default         | Description                                    |
+|--------------------|-----------------|------------------------------------------------|
+| `speaker`          | `false`         | Boolean. `true` draws the animated speaker photo on the MP4 |
+| `speaker_folder`   | `photo-speaker` | Folder that holds the photos, relative to the script |
+| `speaker_photo`    | `""`            | File name of the photo in the folder. Empty = the first image in alphabetical order |
+| `speaker_position` | `bottom-right`  | Corner of the video: `top-left`, `top-right`, `bottom-left`, `bottom-right` |
+| `speaker_size`     | `18`            | Photo width in percent of the video width (5 to 50; other values are brought back into that range) |
+| `speaker_margin`   | `20`            | Distance in px between the photo and the two nearest video edges |
+| `speaker_motion`   | `1.0`           | Movement strength: `0` = still photo, `1.0` = normal |
+
+```json
+"output": { "name": "demo", "mp4": true,
+            "speaker": true, "speaker_photo": "Sam.png",
+            "speaker_position": "bottom-left", "speaker_size": 15 }
+```
+
+Supported image types are `.png`, `.jpg`, `.jpeg` and `.webp`. The photo keeps
+its aspect ratio and always stays fully inside the frame, even at the largest
+movement.
+
+The animation follows the **loudness of the narration**: the photo grows
+slightly (at most 8% times `speaker_motion`) and rises a little when the voice
+is loud, and rests when it is silent. It is **not lip sync**, the mouth does not
+move. Without any `speech` in the scenario the photo is shown without movement.
+
+The overlay is added to the **MP4 only**, the GIF has no speaker (and no
+sound). It needs **Pillow** (`pip install pillow`, listed in
+`requirements.txt`). If Pillow is missing, the photo can't be found or decoded,
+or ffmpeg fails, a warning is printed and the MP4 is kept without the overlay.
+
 ### Example
 
 ```json
@@ -305,7 +342,9 @@ complete once it has stopped changing for this long), `manual_timeout`
 **Output:** `name`, `width` / `height`, `mp4`, `music` (audio file mixed into
 the MP4: looped, faded out at the end, path relative to the script; empty means
 no sound), `music_volume` (default 0.25), `tts_engine`, `tts_language`, `tts_voice_female`,
-`tts_voice_male`, `tts_speed`, `tts_volume` (see Narration), `gif`, `gif_speed`, `gif_fps`,
+`tts_voice_male`, `tts_speed`, `tts_volume` (see Narration), `speaker`,
+`speaker_folder`, `speaker_photo`, `speaker_position`, `speaker_size`,
+`speaker_margin`, `speaker_motion` (see Speaker photo), `gif`, `gif_speed`, `gif_fps`,
 `gif_width`, `delete_raw` (delete the raw `.webm`, which may still show the
 hidden steps), `browser_path` (empty means use Playwright's own Chromium).
 

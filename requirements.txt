@@ -10,3 +10,7 @@ piper-tts>=1.3
 # Optional: natural Microsoft neural voices for step narration (default engine, needs Internet).
 # Without it, narration falls back to Piper.
 edge-tts>=6.1
+
+# Optional: animated speaker photo overlay in the MP4 (output.speaker).
+# Without it, the overlay is skipped with a warning.
+pillow>=10.0
