@@ -1,0 +1,81 @@
+{
+  "target": {
+    "type": "web",
+    "url": "https://example.com/",
+    "answer_selector": "body",
+    "ignore_https_errors": false,
+    "input_selectors": [
+      "textarea",
+      "[contenteditable=true]"
+    ],
+    "send_selector": "",
+    "cwd": ".",
+    "prompt": "",
+    "title": "",
+    "font_size": 16,
+    "shell_exe": "auto",
+    "wsl_distro": "",
+    "user": "",
+    "load_profile": false
+  },
+  "timing": {
+    "typing_delay_ms": 30,
+    "pause_after_step": 1,
+    "max_wait_per_answer": 30,
+    "answer_stable_for": 1,
+    "manual_timeout": 30
+  },
+  "output": {
+    "name": "ai-speaker-cuda",
+    "width": 1280,
+    "height": 720,
+    "mp4": true,
+    "gif": false,
+    "gif_speed": 2.0,
+    "gif_fps": 10,
+    "gif_width": 960,
+    "delete_raw": true,
+    "speaker": true,
+    "speaker_folder": "photo-speaker",
+    "speaker_photo": "Sam01.jpeg",
+    "speaker_position": "bottom-right",
+    "speaker_size": 18,
+    "speaker_margin": 20,
+    "speaker_motion": 1.0,
+    "speaker_engine": "ai",
+    "speaker_ai_backend": "sadtalker",
+    "speaker_ai_device": "cuda",
+    "speaker_ai_path": "tools/SadTalker",
+    "speaker_ai_preprocess": "crop",
+    "speaker_ai_still": false,
+    "speaker_ai_expression_scale": 1.0,
+    "speaker_ai_pose_style": 0,
+    "speaker_ai_resolution": 512,
+    "speaker_ai_cache": true,
+    "speaker_ai_timeout_min": 30
+  },
+  "steps": [
+    {
+      "type": "title",
+      "text": "AI animated speaker",
+      "subtitle": "SadTalker on a local NVIDIA GPU",
+      "speech": "This demo shows the speaker photo animated by SadTalker on a local NVIDIA graphics card.",
+      "speech_language": "en-US",
+      "speech_voice": "female",
+      "seconds": 5,
+      "font_size": 64,
+      "typewriter": false,
+      "typewriter_ms": 70,
+      "hide": false,
+      "display_3_dots_moving": false
+    },
+    {
+      "type": "wait",
+      "seconds": 4,
+      "speech": "The lips, the blinking and the head follow the narration.",
+      "speech_language": "en-US",
+      "speech_voice": "female",
+      "hide": false
+    }
+  ]
+}

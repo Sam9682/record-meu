@@ -1,0 +1,12 @@
+# Helpers for the optional AI speaker feature (speaker_engine = "ai").
+# Not needed by the Recorder itself: install with `pip install -r requirements-ai.txt`
+# only on the machine that runs the remote reference server (speaker_ai/remote_server.py)
+# or the install script (scripts/install_sadtalker.sh).
+#
+# SadTalker, PyTorch and the model weights are NOT listed here. The install script
+# downloads them from upstream into tools/SadTalker/ with their own virtual environment.
+
+# Remote reference server (HTTP API wrapping SadTalker)
+fastapi>=0.110
+uvicorn>=0.27
+python-multipart>=0.0.9

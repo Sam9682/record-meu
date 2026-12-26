@@ -29,3 +29,7 @@ Thumbs.db
 # Claude Code local settings
 .claude/settings.local.json
 voices/
+
+# AI speaker: result cache and upstream SadTalker checkout (code, venv, weights)
+.cache/
+tools/SadTalker/

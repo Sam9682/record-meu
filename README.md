@@ -281,6 +281,21 @@ default.
 | `speaker_margin`   | `20`            | Distance in px between the photo and the two nearest video edges |
 | `speaker_motion`   | `1.0`           | Movement strength: `0` = still photo, `1.0` = normal |
 
+#### Realistic talking head (generative AI, lip sync)
+Set `speaker_engine` to get a person whose mouth, head and eyes move with the
+narration. If the engine fails, the moving photo is used instead.
+| `speaker_engine` | Description |
+|------------------|-------------|
+| `motion` (default) | The photo only grows and rises with the voice. No lip sync |
+| `did`            | Cloud: the [D-ID](https://www.d-id.com) API animates the photo with the narration. Put your API key in the environment variable named by `speaker_api_key_env` (default `DID_API_KEY`). The photo and the narration are uploaded to D-ID |
+| `command`        | Local: runs `speaker_command`, a shell command driving a model such as SadTalker, Wav2Lip or MuseTalk (GPU recommended). Placeholders: `{photo}`, `{audio}`, `{output}` (the .mp4 to write) and `{output_dir}` (if the tool picks its own file name, the newest .mp4 found is used) |
+```json
+"output": { "speaker": true, "speaker_engine": "did" }
+"output": { "speaker": true, "speaker_engine": "command",
+            "speaker_command": "python /opt/SadTalker/inference.py --source_image {photo} --driven_audio {audio} --result_dir {output_dir} --still --enhancer gfpgan" }
+```
+A talking head needs a narration (`say` on at least one step). The motion
+fields below only apply to `motion`.
 ```json
 "output": { "name": "demo", "mp4": true,
             "speaker": true, "speaker_photo": "Sam.png",
@@ -300,6 +315,159 @@ The overlay is added to the **MP4 only**, the GIF has no speaker (and no
 sound). It needs **Pillow** (`pip install pillow`, listed in
 `requirements.txt`). If Pillow is missing, the photo can't be found or decoded,
 or ffmpeg fails, a warning is printed and the MP4 is kept without the overlay.
+
+#### AI animated speaker (SadTalker, `speaker_engine: "ai"`)
+
+The `ai` engine turns the photo into a talking video (lip sync, blinking,
+expressions, head movement) driven by the narration audio. The first backend is
+[SadTalker](https://github.com/OpenTalker/SadTalker). It runs during the MP4
+export, on the narration-only track of the final cut video (no music), and the
+clip is drawn with `speaker_position`, `speaker_size` and `speaker_margin` like
+the other engines. The GIF is unchanged. A narration (`speech` on at least one
+step) is required.
+
+Everything is optional. `requirements.txt` has no AI package, and nothing from
+the `speaker_ai/` package is imported unless `speaker_engine` is `ai`.
+SadTalker runs in its own virtual environment, so its old `torch` and `numpy`
+pins never touch the recorder's environment.
+
+**Licenses.** The repository contains no SadTalker code and no model weights.
+The install script downloads them from upstream. SadTalker's code is
+Apache-2.0, but its model weights have no stated license, so treat them as not
+redistributable. See [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for the
+full register (name, version, license, source, redistribution, date checked).
+The first time SadTalker runs in a process, the recorder prints its license
+name and the path of that file. Use only photos you have the right to use.
+
+##### Install for CPU
+
+```bash
+scripts/install_sadtalker.sh --cpu
+```
+
+The script lists the licenses and asks you to confirm them (skip the question
+with `--yes`). It then clones SadTalker into `tools/SadTalker` (git-ignored),
+creates `tools/SadTalker/.venv`, installs the CPU build of PyTorch and
+SadTalker's requirements, and downloads the weights. Add `--with-512` for the
+512 px weights, `--dir PATH` to install elsewhere, `--dry-run` to only print
+the steps. It needs `git`, `python3` and `curl` or `wget`. Then set:
+
+```json
+"output": { "speaker": true, "speaker_engine": "ai", "speaker_ai_device": "cpu" }
+```
+
+On CPU, generation can take several minutes per second of speech. The
+recorder prints a warning about it. Example: `scenarios/ai-speaker-cpu.json`.
+
+##### Install for a local NVIDIA GPU
+
+```bash
+scripts/install_sadtalker.sh --cuda
+```
+
+Same steps as above, with the CUDA build of PyTorch (index
+`https://download.pytorch.org/whl/cu121`, override with `TORCH_CUDA_INDEX`).
+Without `--cpu` or `--cuda`, the script picks the build with `nvidia-smi`. You
+need a working NVIDIA driver (`nvidia-smi` must succeed). Then set:
+
+```json
+"output": { "speaker": true, "speaker_engine": "ai", "speaker_ai_device": "cuda" }
+```
+
+Example: `scenarios/ai-speaker-cuda.json`. With `speaker_ai_device: "auto"` (the
+default) the recorder uses `cuda` when `nvidia-smi` works and `cpu` otherwise.
+
+##### Remote_Server (GPU on another machine)
+
+Use this when the recording machine has no GPU. Set the device to `remote`,
+give the base URL, and put the bearer token (if the server needs one) in the
+environment variable named by `speaker_ai_remote_token_env`:
+
+```bash
+export SPEAKER_AI_TOKEN="my-secret-token"
+```
+
+```json
+"output": { "speaker": true, "speaker_engine": "ai",
+            "speaker_ai_device": "remote",
+            "speaker_ai_remote_url": "https://gpu.example.com:8443",
+            "speaker_ai_remote_token_env": "SPEAKER_AI_TOKEN" }
+```
+
+Example: `scenarios/ai-speaker-remote.json`. The client uses only the Python
+standard library. On the GPU machine, install SadTalker with
+`scripts/install_sadtalker.sh --cuda` and run a server that implements this
+protocol. A reference server (`speaker_ai/remote_server.py`) is an optional
+part of the project and may not be present in your copy. Any HTTP service
+that follows the protocol works. When a token is set, every request carries
+`Authorization: Bearer <token>`.
+
+| Call | Request | Response |
+|------|---------|----------|
+| `POST {url}/v1/animate` | multipart form: `photo`, `audio` (the narration WAV), `params` (JSON: backend, preprocess, still, expression_scale, pose_style, resolution) | `202` with `{"job_id": "...", "queue": n}` |
+| `GET {url}/v1/jobs/{id}` | none | `{"status": "queued\|running\|done\|error", "percent": 0..100, "error": "..."}` |
+| `GET {url}/v1/jobs/{id}/result` | none | `video/mp4` bytes |
+
+The client polls the job every 3 seconds, shows the percentage, and stops at
+`speaker_ai_timeout_min`.
+
+**Privacy of the remote mode.** The speaker photo and the narration audio are
+uploaded to the server you configure. Both can identify a person. Use a server
+you control or trust, and use an `https://` URL: with plain `http://` the files
+and the token cross the network unencrypted. The token is read from the
+environment and is never written to the scenario file. The server operator is
+responsible for authentication, retention and deletion of the uploaded files.
+The `local` modes (`cpu`, `cuda`) send nothing out of your machine. This is
+different from the `did` engine, which also uploads to a third party.
+
+##### `speaker_ai_*` keys
+
+| Key | Default | Description |
+|-----|---------|-------------|
+| `speaker_ai_backend` | `sadtalker` | Animation backend. `sadtalker` is the only built-in one. An unknown name prints a warning with the registered names and uses the moving photo |
+| `speaker_ai_device` | `auto` | `auto` (`cuda` if usable, else `cpu`), `cpu`, `cuda` or `remote`. `cuda` without a usable NVIDIA GPU warns and runs on the CPU |
+| `speaker_ai_path` | `tools/SadTalker` | SadTalker folder, relative to the script. It holds `inference.py` and, optionally, the `.venv` whose Python is used |
+| `speaker_ai_remote_url` | `""` | Base URL of the Remote_Server (used when the device is `remote`) |
+| `speaker_ai_remote_token_env` | `SPEAKER_AI_TOKEN` | Name of the environment variable that holds the bearer token. Not set = no token is sent |
+| `speaker_ai_preprocess` | `crop` | How SadTalker handles the photo: `crop`, `resize`, `full`, `extcrop`, `extfull`. An unknown value becomes `crop` |
+| `speaker_ai_still` | `false` | `true` = SadTalker still mode, little head movement. `false` = head movement on |
+| `speaker_ai_expression_scale` | `1.0` | Strength of the expressions. Brought back into 0.0 to 2.0 |
+| `speaker_ai_pose_style` | `0` | SadTalker head pose style, 0 to 45 |
+| `speaker_ai_resolution` | `256` | Face size in px: `256` or `512`. The 512 weights need `--with-512` at install |
+| `speaker_ai_cache` | `true` | Reuse and store results in the animation cache |
+| `speaker_ai_timeout_min` | `30` | Minutes before the animation is stopped (minimum 1) |
+
+The keys are also listed in the console menu (`o`) and in `--help`. A scenario
+saved before this feature loads unchanged: missing keys get these defaults.
+
+##### Cache
+
+Results are stored in `.cache/speaker-ai/<key>.mp4` next to the script (the
+folder is git-ignored). The key is a SHA-256 hash of the photo bytes, the
+narration audio bytes, the backend name and the settings that change the
+pixels: `speaker_ai_backend`, `speaker_ai_preprocess`, `speaker_ai_still`,
+`speaker_ai_expression_scale`, `speaker_ai_pose_style` and
+`speaker_ai_resolution`. The device, path, remote URL, token variable and
+timeout are not part of the key, so a clip made on a CPU is reused on a GPU
+machine. When the same photo, narration and settings come back, the recorder
+prints that the cache was used and does not run the model. A missing, empty or
+unreadable cached file counts as a miss and is regenerated. With
+`speaker_ai_cache: false` the cache is neither read nor written. The recorder
+never deletes the cache, so remove the folder yourself to free space.
+
+##### Progress and fallback
+
+The console shows each stage (cache lookup, generation, compositing) and the
+percentage while the backend reports one. Without a percentage, it prints the
+elapsed time at least every 30 seconds.
+
+The recording is never lost. If any AI step fails, a warning names the step
+and the MP4 gets the moving photo (`motion` engine) instead. This happens when:
+the backend is unknown or SadTalker is not installed (the warning points to the
+install script), the Remote_Server is unreachable or answers with an error,
+SadTalker fails or writes no video, the animation runs longer than
+`speaker_ai_timeout_min`, the scenario has no narration, or compositing fails.
+Temporary files are always deleted.
 
 ### Example
 
@@ -344,7 +512,8 @@ the MP4: looped, faded out at the end, path relative to the script; empty means
 no sound), `music_volume` (default 0.25), `tts_engine`, `tts_language`, `tts_voice_female`,
 `tts_voice_male`, `tts_speed`, `tts_volume` (see Narration), `speaker`,
 `speaker_folder`, `speaker_photo`, `speaker_position`, `speaker_size`,
-`speaker_margin`, `speaker_motion` (see Speaker photo), `gif`, `gif_speed`, `gif_fps`,
+`speaker_margin`, `speaker_motion` (see Speaker photo), `speaker_engine` and the
+`speaker_ai_*` keys (see AI animated speaker), `gif`, `gif_speed`, `gif_fps`,
 `gif_width`, `delete_raw` (delete the raw `.webm`, which may still show the
 hidden steps), `browser_path` (empty means use Playwright's own Chromium).
 
