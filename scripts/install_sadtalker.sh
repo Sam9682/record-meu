@@ -291,11 +291,22 @@ download() {  # download URL DEST
     return
   fi
   echo "Downloading $(basename "$dest")"
-  if command -v curl >/dev/null 2>&1; then
-    curl -fL --retry 3 -o "$dest.part" "$url"
-  else
-    wget -O "$dest.part" "$url"
-  fi
+  # Resume the partial file after every failure (connection reset, timeout) instead of
+  # restarting a multi-hundred-MB download from zero. Rerunning the script also resumes.
+  local attempt ok=0
+  for attempt in $(seq 1 30); do
+    if command -v curl >/dev/null 2>&1; then
+      curl -fL -C - --connect-timeout 30 --speed-limit 1000 --speed-time 60 \
+        -o "$dest.part" "$url" && ok=1
+    else
+      wget -c -T 60 -O "$dest.part" "$url" && ok=1
+    fi
+    [ "$ok" -eq 1 ] && break
+    # 416/33: the .part file is already complete, the server refuses a resume past the end.
+    echo "Download interrupted (attempt $attempt/30), resuming in 10 s..." >&2
+    sleep 10
+  done
+  [ "$ok" -eq 1 ] || die "could not download $url. Rerun the script to resume."
   mv "$dest.part" "$dest"
 }
 
