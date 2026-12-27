@@ -57,7 +57,8 @@
     "speaker_ai_pose_style": 0,
     "speaker_ai_resolution": 256,
     "speaker_ai_cache": true,
-    "speaker_ai_timeout_min": 60
+    "speaker_ai_timeout_min": 60,
+    "speaker_ai_batch": false
   },
   "steps": [
     {

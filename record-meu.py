@@ -47,6 +47,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from playwright.sync_api import sync_playwright, Error as PlaywrightError
+from speaker_batch import effective_batch_flag  # pure logic, no heavy imports
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 SCENARIO_DIR = SCRIPT_DIR / "scenarios"
@@ -214,6 +215,9 @@ OUTPUT_FIELDS = [
       "the same photo, narration and settings", "bool", True),
     F("speaker_ai_timeout_min", "Speaker (engine ai): stop the animation after this "
       "many minutes and use the moving photo (min 1)", "int", 30),
+    F("speaker_ai_batch", "Speaker (engine ai): batch mode, default for all steps: "
+      "do not run the animation during the recording, use the moving photo and "
+      "queue the clip for --run-batch", "bool", False),
     F("gif", "Export GIF", "bool", True),
     F("gif_speed", "GIF speed factor", "float", 2.0),
     F("gif_fps", "GIF frames per second", "int", 10),
@@ -252,6 +256,10 @@ BUBBLE_FIELDS = [
 SPEECH_FIELDS = [
     F("speech", "Narration read aloud when the step starts (empty = none)", "str", ""),
     F("speech_voice", "Narration: voice", "choice", "female", ["female", "male"]),
+    F("speaker_ai_batch", "Narration (engine ai): batch mode for this step "
+      "(inherit = use the output setting, on = queue the clip for --run-batch, "
+      "off = animate during the recording)", "choice", "inherit",
+      ["inherit", "on", "off"]),
 ]
 ALL = set(TARGET_TYPES)
 STEP_TYPES = {
@@ -1113,8 +1121,8 @@ def menu(path):
 # --------------------------------------------------------------------------
 # Run helpers
 # --------------------------------------------------------------------------
-Segment = namedtuple("Segment", "start end hidden kind speech voice",
-                 defaults=("", "female"))
+Segment = namedtuple("Segment", "start end hidden kind speech voice index batch",
+                 defaults=("", "female", None, False))
 # a title card needs no lead-in, but the overlay takes a moment to reach the
 # recording: cut this much after the title step starts
 TITLE_RENDER_LAG = 0.3
@@ -1187,8 +1195,10 @@ def launch_browser(p, sc):
 
 class Cuts(list):
     """Intervals to cut from the video, plus the narration cues:
-    cues = [(seconds in the final video, text, voice), ...]."""
+    cues = [(seconds in the final video, text, voice), ...].
+    cue_meta[i] = (step index, effective speaker_ai_batch flag) for cues[i]."""
     cues = ()
+    cue_meta = ()
 
 
 def video_time(t, cuts):
@@ -1220,6 +1230,7 @@ def compute_cuts(t0, segments):
     result = Cuts(merged)
     result.cues = [(max(0.0, video_time(s.start - t0, merged)), s.speech, s.voice)
                    for s in visible if s.speech.strip()]
+    result.cue_meta = [(s.index, s.batch) for s in visible if s.speech.strip()]
     return result
 
 
@@ -1281,7 +1292,8 @@ def run_steps(sc, execute, page_of=None):
                         step_dots_refresh(page_of())
                         step_dots_end(dots, first_page, page_of())
             segments.append(Segment(start, time.time(), st["hide"], st["type"],
-                                    st.get("speech", ""), st.get("speech_voice", "female")))
+                                    st.get("speech", ""), st.get("speech_voice", "female"),
+                                    i, effective_batch_flag(st, sc["output"])))
     except KeyboardInterrupt:
         print("\n>>> Stopped by user - exporting what was recorded")
     except TimeoutError as e:
@@ -2384,14 +2396,18 @@ def synthesize_cues(cues, out, folder):
                 pass
     return clips
 
-def add_audio(ffmpeg, mp4, out, cues, narration_wav=None):
+def add_audio(ffmpeg, mp4, out, cues, narration_wav=None, cue_clips_dir=None,
+              cue_clips=None):
     """Add the background music and / or the narration to the MP4 (the video is
     copied, not re-encoded). Music: looped, faded out over the last 2 s.
     Narration clips start at their cue and may overlap each other. On any
     problem the MP4 is left without sound.
     When narration_wav is given and narration clips exist, the narration-only
     mix (no music, video length) is also written there. Returns that Path when
-    the file was written, else None."""
+    the file was written, else None.
+    When cue_clips_dir is given, each cue's narration WAV is copied there
+    (cue_<n>.wav) and, if the list cue_clips is given, (path, start, duration)
+    tuples are appended to it. The return value is unchanged."""
     narration_written = None
     track = None
     if out.get("music"):
@@ -2415,6 +2431,19 @@ def add_audio(ffmpeg, mp4, out, cues, narration_wav=None):
         if cues:
             workdir.mkdir(exist_ok=True)
             clips = synthesize_cues(cues, out, workdir)
+        if cue_clips_dir is not None and clips:
+            # keep each cue's narration WAV (windows mode): (path, start, duration)
+            Path(cue_clips_dir).mkdir(parents=True, exist_ok=True)
+            for k, (start, wav) in enumerate(clips):
+                try:
+                    dest = Path(cue_clips_dir) / f"cue_{k + 1}.wav"
+                    shutil.copyfile(wav, dest)
+                    with wave.open(str(dest), "rb") as w:
+                        dur = w.getnframes() / float(w.getframerate())
+                    if cue_clips is not None:
+                        cue_clips.append((dest, start, dur))
+                except (OSError, wave.Error) as e:
+                    print(f"    ! narration clip {k + 1} not kept ({short(e, 150)})")
         if not track and not clips:
             return None
         if narration_wav is not None and clips:
@@ -2607,11 +2636,261 @@ def overlay_talking_head(ffmpeg, mp4, tmp, clip, out, video_w, video_h, length):
                     "-c:v", "libx264", "-pix_fmt", "yuv420p", "-color_range", "tv",
                     "-crf", "20", "-c:a", "copy", "-movflags", "+faststart", str(tmp)],
                    check=True)
-def add_speaker(ffmpeg, mp4, out, narration_wav):
+def _motion_frames(ffmpeg, photo, out, video_w, video_h, length, narration_wav):
+    """Moving_Photo frames for overlay_windows: (ox, oy, cw, ch, n_frames, frames),
+    `frames` yielding raw RGBA canvases of cw x ch. Same drawing as add_speaker."""
+    from PIL import Image, ImageDraw
+    with Image.open(photo) as im:
+        img = im.convert("RGBA")
+    n_frames = max(1, math.ceil(length * SPEAKER_FPS))
+    motion = max(0.0, float(out.get("speaker_motion", 1.0)))
+    samples, rate = None, 16000
+    if narration_wav is not None and Path(narration_wav).is_file():
+        samples, rate = read_pcm(ffmpeg, narration_wav)
+    levels = (compute_envelope(samples, rate, SPEAKER_FPS, n_frames)
+              if samples is not None else [0.0] * n_frames)
+    x, y, w, h = overlay_geometry(
+        out.get("speaker_position", "bottom-right"),
+        float(out.get("speaker_size", 18)), int(out.get("speaker_margin", 20)),
+        video_w, video_h, img.width, img.height)
+    ex = math.ceil(w * SPEAKER_MAX_SCALE / 2)
+    grow = math.ceil(h * SPEAKER_MAX_SCALE / 2)
+    up = grow + math.ceil(h * SPEAKER_MAX_SHIFT)
+    cw, ch = w + 2 * ex, h + up + grow
+    ox, oy = x - ex, y - up
+    if ox < 0 or oy < 0 or ox + cw > video_w or oy + ch > video_h:
+        raise RuntimeError("speaker overlay does not fit in the video")
+    base = img.resize((w, h), Image.LANCZOS)
+    ImageDraw.Draw(base).rectangle([0, 0, w - 1, h - 1],
+                                   outline=(255, 255, 255, 255), width=2)
+    scaled_cache, raw_cache = {}, {}
+
+    def render(level):
+        scale, dy = frame_transform(level, motion)
+        sw, sh = max(1, round(w * scale)), max(1, round(h * scale))
+        left = round(ex + w / 2 - sw / 2)
+        top = round(up + h / 2 + dy * h - sh / 2)
+        key = (sw, sh, left, top)
+        data = raw_cache.get(key)
+        if data is None:
+            pic = scaled_cache.get((sw, sh))
+            if pic is None:
+                pic = base if (sw, sh) == (w, h) else base.resize((sw, sh), Image.LANCZOS)
+                scaled_cache[(sw, sh)] = pic
+            canvas = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+            canvas.paste(pic, (left, top))
+            data = canvas.tobytes()
+            if len(raw_cache) < 256:
+                raw_cache[key] = data
+        return data
+
+    def frames():
+        for i in range(n_frames + 2):
+            yield render(levels[min(i, n_frames - 1)])
+    return ox, oy, cw, ch, n_frames, frames()
+def overlay_windows(ffmpeg, mp4, tmp, windows, out, video_w, video_h, length,
+                    photo=None, narration_wav=None):
+    """Time-limited overlays on `mp4`, written to `tmp` (audio copied).
+    `windows` = list of (start, end, clip); `clip` is an AI clip path, or None
+    to show the Moving_Photo (needs `photo`, animated from `narration_wav`) for
+    that range. Each clip is scaled, delayed with setpts=PTS+start/TB and
+    enabled only in [start, end]. The Moving_Photo is shown everywhere outside
+    the clip ranges (the whole video when no window has a clip).
+    Raises on failure; the caller keeps the previous MP4."""
+    wins = sorted((float(s), float(e), c) for s, e, c in windows if float(e) > float(s))
+    clips = [(s, e, Path(c)) for s, e, c in wins if c is not None]
+    # Moving_Photo is hidden only while a clip is on screen
+    hide = "".join(f"*not(between(t,{s:.3f},{e:.3f}))" for s, e, _ in clips)
+    motion_enable = f":enable='1{hide}'" if clips else ""
+    need_motion = (not clips) or sum(e - s for s, e, _ in clips) < length - 0.05
+    if need_motion and photo is None:
+        raise RuntimeError("the Moving_Photo needs the speaker photo")
+
+    cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", str(mp4)]
+    chain, cur, idx = [], "[0:v]", 1
+    motion = None
+    if need_motion:
+        motion = _motion_frames(ffmpeg, photo, out, video_w, video_h, length,
+                                narration_wav)
+        ox, oy, cw, ch = motion[:4]
+        cmd += ["-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{cw}x{ch}",
+                "-framerate", str(SPEAKER_FPS), "-i", "-"]
+        chain.append(f"{cur}[{idx}:v]overlay={ox}:{oy}:format=auto:shortest=1"
+                     f"{motion_enable}[m]")
+        cur, idx = "[m]", idx + 1
+    for n, (s, e, clip) in enumerate(clips):
+        probe = subprocess.run([ffmpeg, "-hide_banner", "-i", str(clip)],
+                               capture_output=True, text=True)
+        ms = re.search(r"Video:.*?,\s*(\d{2,5})x(\d{2,5})", probe.stderr)
+        if not ms:
+            raise RuntimeError("cannot read the talking-head video size")
+        x, y, w, h = overlay_geometry(
+            out.get("speaker_position", "bottom-right"),
+            float(out.get("speaker_size", 18)), int(out.get("speaker_margin", 20)),
+            video_w, video_h, int(ms[1]), int(ms[2]))
+        w, h = w - w % 2, h - h % 2
+        cmd += ["-i", str(clip)]
+        last = n == len(clips) - 1
+        chain.append(f"[{idx}:v]scale={w}:{h},setsar=1,"
+                     f"drawbox=0:0:{w}:{h}:color=white:t=2,setpts=PTS+{s:.3f}/TB[c{n}]")
+        chain.append(f"{cur}[c{n}]overlay={x}:{y}:eof_action=repeat:"
+                     f"enable='between(t,{s:.3f},{e:.3f})'"
+                     f"{',format=yuv420p' if last else ''}[{'v' if last else f'o{n}'}]")
+        cur, idx = f"[o{n}]", idx + 1
+    if not clips:
+        chain[-1] = chain[-1].rsplit("[", 1)[0] + ",format=yuv420p[v]"
+    cmd += ["-filter_complex", ";".join(chain), "-map", "[v]", "-map", "0:a?",
+            "-t", f"{length:.3f}", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            "-color_range", "tv", "-crf", "20", "-c:a", "copy",
+            "-movflags", "+faststart", str(tmp)]
+    import tempfile
+    errlog = tempfile.TemporaryFile()
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE if motion else None,
+                            stderr=errlog)
+    try:
+        if motion:
+            try:
+                for frame in motion[5]:
+                    proc.stdin.write(frame)
+            except (BrokenPipeError, OSError):
+                pass  # ffmpeg stopped reading (end of the main video, or an error)
+            try:
+                proc.stdin.close()
+            except OSError:
+                pass
+        code = proc.wait()
+        if code != 0:
+            errlog.seek(0)
+            msg = errlog.read().decode("utf-8", "replace").strip()
+            raise RuntimeError(f"ffmpeg exited with {code}: {short(msg, 200)}")
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        errlog.close()
+def build_speaker_plan(cues, cue_meta, cue_clips, out):
+    """Window plan (speaker_batch.Plan) from the narration cues, their
+    (step index, batch flag) and the per-cue clips kept by add_audio
+    ((path, start, duration), cues without audio have no clip). A batched
+    step without narration audio is skipped with a warning."""
+    from speaker_batch import plan_speaker_windows
+    items, j = [], 0
+    for i, cue in enumerate(cues):
+        index, flag = cue_meta[i]
+        start = cue[0]
+        if j < len(cue_clips) and abs(cue_clips[j][1] - start) < 1e-6:
+            wav, _, dur = cue_clips[j]
+            j += 1
+            items.append((index, start, start + dur,
+                          {"speaker_ai_batch": "on" if flag else "off"}, wav))
+        elif flag:
+            print(f"!!! Step {index + 1}: narration audio is missing - "
+                  "skipped for the AI speaker batch")
+    return plan_speaker_windows(items, out)
+
+
+def _add_speaker_windows(ffmpeg, mp4, tmp, out, narration_wav, plan, photo,
+                         video_w, video_h, length):
+    """`windows` mode of add_speaker: Moving_Photo over the whole MP4, inline
+    clips for batch-off Windows, a Batch_Manifest for the batched ones."""
+    from speaker_batch import BATCH_DIR, write_manifest
+    batched = [w for w in plan.windows if w.batched]
+    folder = None
+    try:
+        batch_id = f"{mp4.stem}-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+        folder = BATCH_DIR / batch_id
+        folder.mkdir(parents=True, exist_ok=True)
+        base_mp4 = folder / "base.mp4"
+        shutil.copyfile(mp4, base_mp4)
+        jobs = []
+        for w in batched:
+            name = f"step{w.step_index}.wav"
+            shutil.copyfile(w.wav, folder / name)
+            jobs.append({"step_index": w.step_index, "start": round(w.start, 3),
+                         "end": round(min(w.end, length), 3),
+                         "wav": f"{batch_id}/{name}", "clip": None,
+                         "status": "pending", "error": None})
+        # settings needed to regenerate and draw; the token itself is never saved
+        # (speaker_*_env keys only hold the name of an environment variable)
+        settings = {k: v for k, v in out.items()
+                    if k.startswith("speaker_") and k not in
+                    ("speaker", "speaker_ai_batch")}
+        settings["tts_volume"] = out.get("tts_volume", 1.0)
+        settings["speaker_engine"] = "ai"
+        manifest = {
+            "version": 1, "id": batch_id,
+            "created": datetime.now().isoformat(timespec="seconds"),
+            "final_mp4": str(mp4.resolve()), "base_mp4": str(base_mp4.resolve()),
+            "video": {"width": video_w, "height": video_h,
+                      "length": round(length, 3)},
+            "photo": str(Path(photo).resolve()), "output": settings,
+            "complete": False, "jobs": jobs}
+        write_manifest(folder, manifest)
+    except Exception as e:
+        print(f"!!! AI speaker batch queue not written ({short(e, 200)}) - "
+              "keeping the moving photo on the whole MP4")
+        if folder is not None:
+            shutil.rmtree(folder, ignore_errors=True)
+        overlay_windows(ffmpeg, mp4, tmp, [], out, video_w, video_h, length,
+                        photo=photo, narration_wav=narration_wav)
+        tmp.replace(mp4)
+        print(f"    speaker overlay added: {Path(photo).name}")
+        return
+    print(f"    {len(jobs)} AI speaker clip(s) pending (batch mode). "
+          "Generate them with:")
+    print("      python record-meu.py --run-batch")
+
+    talk_dir = mp4.with_name(mp4.stem + "_talking")
+    talk_dir.mkdir(exist_ok=True)
+    windows = []
+    for n, w in enumerate(plan.windows):
+        end = min(w.end, length)
+        clip = None
+        if not w.batched:
+            clip = generate_talking_head(ffmpeg, photo, w.wav, out,
+                                         talk_dir / f"step{n}")
+            if clip is None:
+                print(f"    step {w.step_index + 1}: moving photo used instead")
+            else:
+                # keep the inline clip in the manifest as a `done` job, so a later
+                # --run-batch rebuild (from the Base_MP4) draws it again
+                try:
+                    (folder / "clips").mkdir(exist_ok=True)
+                    kept = folder / "clips" / f"inline-step{w.step_index}.mp4"
+                    shutil.copyfile(clip, kept)
+                    name = f"step{w.step_index}.wav"
+                    shutil.copyfile(w.wav, folder / name)
+                    jobs.append({"step_index": w.step_index,
+                                 "start": round(w.start, 3), "end": round(end, 3),
+                                 "wav": f"{batch_id}/{name}", "clip": str(kept),
+                                 "status": "done", "error": None, "inline": True})
+                    jobs.sort(key=lambda j: (j["start"], j["step_index"]))
+                    write_manifest(folder, manifest)
+                except Exception as e:
+                    print(f"!!! Step {w.step_index + 1}: inline clip not saved in "
+                          f"the batch queue ({short(e, 200)}); a later --run-batch "
+                          "would show the moving photo there")
+        windows.append((w.start, end, clip))
+    try:
+        overlay_windows(ffmpeg, mp4, tmp, windows, out, video_w, video_h, length,
+                        photo=photo, narration_wav=narration_wav)
+    except Exception as e:
+        if not any(c is not None for _, _, c in windows):
+            raise
+        print(f"!!! Clip overlay failed ({short(e, 200)}) - moving photo only")
+        overlay_windows(ffmpeg, mp4, tmp, [], out, video_w, video_h, length,
+                        photo=photo, narration_wav=narration_wav)
+    tmp.replace(mp4)
+    print(f"    speaker overlay added: {Path(photo).name}")
+
+
+def add_speaker(ffmpeg, mp4, out, narration_wav, plan=None):
     """Draw the animated speaker photo on the MP4 (video re-encoded, audio copied).
     The photo grows / rises with the loudness of `narration_wav` (static when it
     is None or missing). Never raises: on any failure a warning is printed and the
-    previous MP4 is kept. `narration_wav` is deleted at the end."""
+    previous MP4 is kept. `narration_wav` is deleted at the end.
+    `plan` (speaker_batch.Plan): mode "windows" defers the AI clips of batched
+    steps to the batch queue; None or mode "whole" keeps the whole-track path."""
     mp4 = Path(mp4)
     tmp = mp4.with_name(mp4.stem + "_speaker.mp4")
     errlog = None
@@ -2645,6 +2924,10 @@ def add_speaker(ffmpeg, mp4, out, narration_wav):
             return
         length = int(md[1]) * 3600 + int(md[2]) * 60 + float(md[3])
         video_w, video_h = int(ms[1]), int(ms[2])
+        if plan is not None and plan.mode == "windows":
+            _add_speaker_windows(ffmpeg, mp4, tmp, out, narration_wav, plan, photo,
+                                 video_w, video_h, length)
+            return
         if out.get("speaker_engine", "motion") != "motion":
             if narration_wav is None or not Path(narration_wav).is_file():
                 print("!!! A talking head needs a narration (add 'say' to steps) - "
@@ -2787,17 +3070,36 @@ def convert(webm, cuts, out, name):
         # kept outside the <name>_speech workdir, which add_audio deletes
         narration_wav = (mp4_path.with_name(mp4_path.stem + "_narration.wav")
                          if out.get("speaker") else None)
+        cue_meta = getattr(cuts, "cue_meta", ())
+        # batch mode: keep one narration clip per cue (outside the add_audio workdir)
+        batching = bool(out.get("speaker") and cues and out.get("speaker_engine") == "ai"
+                        and len(cue_meta) == len(cues)
+                        and any(flag for _, flag in cue_meta))
+        cue_dir = mp4_path.with_name(mp4_path.stem + "_cues") if batching else None
+        cue_clips = []
         try:
             written = None
+            plan = None
             if out.get("music") or cues:
-                written = add_audio(ffmpeg, mp4_path, out, cues,
-                                    narration_wav if cues else None)
+                if batching:
+                    written = add_audio(ffmpeg, mp4_path, out, cues, narration_wav,
+                                        cue_clips_dir=cue_dir, cue_clips=cue_clips)
+                else:
+                    written = add_audio(ffmpeg, mp4_path, out, cues,
+                                        narration_wav if cues else None)
+            if batching:
+                plan = build_speaker_plan(cues, cue_meta, cue_clips, out)
             if out.get("speaker"):
                 # add_speaker deletes the narration wav itself; None = static photo
-                add_speaker(ffmpeg, mp4_path, out, written)
+                if plan is not None:
+                    add_speaker(ffmpeg, mp4_path, out, written, plan)
+                else:
+                    add_speaker(ffmpeg, mp4_path, out, written)
         finally:
             if narration_wav is not None:
                 narration_wav.unlink(missing_ok=True)
+            if cue_dir is not None:
+                shutil.rmtree(cue_dir, ignore_errors=True)
     if out["gif"]:
         filters = (f"{base},setpts=PTS/{out['gif_speed']},fps={out['gif_fps']},"
                    f"scale={out['gif_width']}:-1:flags=lanczos")
@@ -2921,8 +3223,22 @@ def main():
                     help="scenario JSON file (default: scenarios/oracle.json)")
     ap.add_argument("--run", action="store_true", help="record directly, without the menu")
     ap.add_argument("--headless", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--run-batch", nargs="?", const=True, default=None, metavar="MANIFEST",
+                    help="generate the queued AI speaker clips (speaker_ai_batch) and "
+                         "rebuild the final MP4s; optional manifest.json path or "
+                         "folder to process only that one; no browser")
+    ap.add_argument("--list-batch", action="store_true",
+                    help="list the AI speaker batch queue (pending/done/failed jobs); "
+                         "no browser")
     args = ap.parse_args()
     HEADLESS = args.headless
+    if args.list_batch:
+        from speaker_batch import list_batch
+        sys.exit(list_batch())
+    if args.run_batch is not None:
+        from speaker_batch import run_batch
+        only = None if args.run_batch is True else Path(args.run_batch)
+        sys.exit(run_batch(only))
     if args.run:
         run_scenario(load_scenario(args.scenario))
     else:

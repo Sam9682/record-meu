@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import os
 import queue
+import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from collections import deque
@@ -91,6 +93,35 @@ def _timeout_seconds(out: dict) -> float:
     return max(1.0, minutes) * 60.0
 
 
+def _env_with_ffmpeg() -> dict:
+    """Environment whose PATH resolves `ffmpeg` (SadTalker calls it by bare name).
+
+    Without a system ffmpeg, expose the imageio-ffmpeg binary under that name.
+    """
+    env = dict(os.environ)
+    if shutil.which("ffmpeg"):
+        return env
+    from .cache import _find_ffmpeg
+    exe = _find_ffmpeg()
+    if not exe:
+        return env
+    shim = Path(tempfile.gettempdir()) / f"record-meu-ffmpeg-{os.getuid() if hasattr(os, 'getuid') else 0}"
+    name = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
+    try:
+        shim.mkdir(parents=True, exist_ok=True)
+        link = shim / name
+        if os.name == "nt":
+            shutil.copy2(exe, link)
+        else:
+            if link.is_symlink() or link.exists():
+                link.unlink()
+            link.symlink_to(exe)
+        env["PATH"] = str(shim) + os.pathsep + env.get("PATH", "")
+    except OSError:
+        pass
+    return env
+
+
 def run_streaming(cmd, cwd, progress, timeout_s: float, tail: deque | None = None) -> int:
     """Run `cmd`, feed each output line to `progress`. Kill the tree on timeout."""
     kwargs = {}
@@ -100,7 +131,7 @@ def run_streaming(cmd, cwd, progress, timeout_s: float, tail: deque | None = Non
         kwargs["start_new_session"] = True
     proc = subprocess.Popen(cmd, cwd=str(cwd), stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True, errors="replace",
-                            bufsize=1, **kwargs)
+                            bufsize=1, env=_env_with_ffmpeg(), **kwargs)
     lines: queue.Queue = queue.Queue()
 
     def _reader():

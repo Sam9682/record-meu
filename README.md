@@ -436,6 +436,7 @@ different from the `did` engine, which also uploads to a third party.
 | `speaker_ai_resolution` | `256` | Face size in px: `256` or `512`. The 512 weights need `--with-512` at install |
 | `speaker_ai_cache` | `true` | Reuse and store results in the animation cache |
 | `speaker_ai_timeout_min` | `30` | Minutes before the animation is stopped (minimum 1) |
+| `speaker_ai_batch` | `false` | Batch mode default for all steps: `true` = do not run SadTalker during the recording, queue the clips for `--run-batch` (see Batch mode). Each step can override it with its own `speaker_ai_batch`: `inherit` (default), `on` or `off` |
 
 The keys are also listed in the console menu (`o`) and in `--help`. A scenario
 saved before this feature loads unchanged: missing keys get these defaults.
@@ -468,6 +469,99 @@ install script), the Remote_Server is unreachable or answers with an error,
 SadTalker fails or writes no video, the animation runs longer than
 `speaker_ai_timeout_min`, the scenario has no narration, or compositing fails.
 Temporary files are always deleted.
+
+##### Batch mode
+
+On a laptop CPU, SadTalker can take a long time, and the recording command
+waits for it. Batch mode moves the slow part out of the recording: the MP4 is
+finished at once with the moving photo, and the AI clips are generated later
+by a separate command (overnight, or on a machine with a GPU).
+
+Batch mode only applies to `speaker_engine: "ai"`. With any other engine the
+settings are ignored. Example scenario: `scenarios/ai-speaker-batch.json`.
+
+**Settings.**
+
+- `output.speaker_ai_batch` (`true` / `false`, default `false`) is the default
+  for all steps.
+- Each step with narration (`speech`) can have its own `speaker_ai_batch`:
+  `inherit` (default, use the output value), `on` or `off`. Any other value
+  prints a warning and counts as `inherit`.
+
+```json
+"output": { "speaker": true, "speaker_engine": "ai", "speaker_ai_batch": true },
+"steps": [
+  { "type": "ask", "text": "Long question", "speech": "A long narration..." },
+  { "type": "title", "text": "Intro", "speech": "Short.", "speaker_ai_batch": "off" }
+]
+```
+
+The first step is queued (output default), the second is animated right away.
+Both keys are also in the console menu (`o` for the output, `e N` for a step)
+and in `--help`. Scenarios without these keys keep the previous behavior.
+
+**Workflow.**
+
+1. Record as usual. When at least one narrated step is batched, the MP4 is
+   exported at once with the moving photo over the whole video, so you can use
+   it without waiting. The recorder saves a copy of this MP4 (`base.mp4`,
+   without any speaker overlay) and a manifest in
+   `.cache/speaker-ai-batch/<name>-<date>/`, then prints the number of pending
+   clips and the command to run.
+2. Later, run `python record-meu.py --run-batch`. For each pending step it
+   generates the AI clip, then rebuilds the final MP4 from the base copy, with
+   each clip drawn during its step (position, size and margin come from the
+   settings saved in the manifest). The audio and the length do not change.
+   The new file replaces the previous MP4 only when it is complete. If the
+   rebuild fails, the previous MP4 is kept and a warning is printed.
+3. When every clip is done and the MP4 is rebuilt, the base copy, the narration
+   files and the clips are deleted, and the manifest is marked `complete`.
+
+A queued step with no narration audio is skipped with a warning. If the queue
+cannot be written, the export finishes with the moving photo and a warning.
+
+**Mixed recordings.** Steps whose effective flag is off are animated inline
+during the export, as one clip per step (a step clip, not one clip over the
+whole narration track). If the animation fails for such a step, the moving
+photo is shown there with a warning. When no step is batched, the recorder
+makes one AI clip over the whole narration track, exactly as before. The GIF is
+never changed by the batch run.
+
+**Commands.**
+
+| Command | Action |
+|---------|--------|
+| `--run-batch` | Process every manifest that has pending or failed clips |
+| `--run-batch MANIFEST` | Process only that `manifest.json` |
+| `--list-batch` | Print, for each recording, the MP4 name, the number of pending, done and failed clips, and whether it is complete. Prints that the queue is empty when it is. It does not load the AI package |
+
+`--run-batch` prints the progress as `[position/total]` for each clip. Both
+commands run without a browser.
+
+**Retry, resume and Ctrl+C.**
+
+- A clip that fails is marked `failed` with the reason, and the run continues
+  with the next one. The manifest is saved after every clip.
+- Run `--run-batch` again to resume: `pending` and `failed` clips are processed,
+  `done` ones are skipped.
+- **Ctrl+C** stops the run. The clip in progress stays `pending`, finished
+  clips are kept, and the next run continues from there.
+- A manifest that is not valid JSON is skipped with a warning naming the file.
+  If its base copy is missing, its clips are marked `failed` and the other
+  manifests continue.
+
+**Exit codes of `--run-batch`:** `0` all went well or nothing was pending,
+`1` at least one clip or rebuild failed, `130` interrupted with Ctrl+C.
+
+**Cache.** Clips use the same animation cache as the inline mode. If the same
+photo, narration and settings were already generated, the cache result is
+reused and SadTalker does not run.
+
+**Disk use.** The base copy is a full-length MP4 and stays until all clips of
+that recording are done, so a recording with queued clips uses about twice the
+space of its MP4 until then. Failed or pending clips keep it. The
+`.cache/speaker-ai-batch/` folder is git-ignored. If you no longer want a
+queued recording, delete its folder there.
 
 ### Example
 
@@ -513,7 +607,8 @@ no sound), `music_volume` (default 0.25), `tts_engine`, `tts_language`, `tts_voi
 `tts_voice_male`, `tts_speed`, `tts_volume` (see Narration), `speaker`,
 `speaker_folder`, `speaker_photo`, `speaker_position`, `speaker_size`,
 `speaker_margin`, `speaker_motion` (see Speaker photo), `speaker_engine` and the
-`speaker_ai_*` keys (see AI animated speaker), `gif`, `gif_speed`, `gif_fps`,
+`speaker_ai_*` keys, including `speaker_ai_batch` (see AI animated speaker and
+Batch mode), `gif`, `gif_speed`, `gif_fps`,
 `gif_width`, `delete_raw` (delete the raw `.webm`, which may still show the
 hidden steps), `browser_path` (empty means use Playwright's own Chromium).
 

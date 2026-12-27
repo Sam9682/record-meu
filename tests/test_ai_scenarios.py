@@ -27,3 +27,16 @@ def test_example_scenario_loads(device):
 def test_remote_example_has_url():
     sc = record_meu.load_scenario(ROOT / "scenarios" / "ai-speaker-remote.json")
     assert sc["output"]["speaker_ai_remote_url"].startswith("https://")
+
+
+def test_batch_example_flags():
+    sc = record_meu.load_scenario(ROOT / "scenarios" / "ai-speaker-batch.json")
+    out = sc["output"]
+    assert out["speaker_ai_batch"] is True
+    assert out["speaker_engine"] == "ai"
+    assert out["speaker_ai_device"] == "cpu"
+    narrated = [s for s in sc["steps"] if s.get("speech")]
+    assert len(narrated) >= 2
+    flags = {s["speaker_ai_batch"] for s in narrated}
+    assert "off" in flags
+    assert flags & {"inherit", "on"}
