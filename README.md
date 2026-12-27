@@ -366,7 +366,7 @@ scripts/install_sadtalker.sh --cuda
 ```
 
 Same steps as above, with the CUDA build of PyTorch (index
-`https://download.pytorch.org/whl/cu121`, override with `TORCH_CUDA_INDEX`).
+`https://download.pytorch.org/whl/cu128`, override with `TORCH_CUDA_INDEX`).
 Without `--cpu` or `--cuda`, the script picks the build with `nvidia-smi`. You
 need a working NVIDIA driver (`nvidia-smi` must succeed). Then set:
 

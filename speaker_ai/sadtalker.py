@@ -150,9 +150,16 @@ class SadTalkerBackend(AnimationBackend):
     @classmethod
     def is_available(cls, out: dict) -> tuple[bool, str]:
         script = speaker_ai_dir(out) / SCRIPT_NAME
-        if script.is_file():
-            return True, ""
-        return False, f"SadTalker not found ({script} is missing): {INSTALL_HINT}"
+        if not script.is_file():
+            return False, f"SadTalker not found ({script} is missing): {INSTALL_HINT}"
+        # A venv left by an interrupted install has no torch: inference.py would crash on
+        # its first import. Checked on disk, torch is never imported here.
+        venv = script.parent / ".venv"
+        if venv.is_dir() and not (any(venv.glob("lib/python*/site-packages/torch/__init__.py"))
+                                  or (venv / "Lib" / "site-packages" / "torch" / "__init__.py").is_file()):
+            return False, (f"SadTalker's environment {venv} has no PyTorch (install not "
+                           f"finished): {INSTALL_HINT}")
+        return True, ""
 
     def animate(self, photo, audio, params, device, workdir, progress, out) -> Path:
         global _license_shown

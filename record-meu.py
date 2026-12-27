@@ -2306,7 +2306,9 @@ def ensure_voice(name):
     if not model.exists():
         print(f"    downloading the Piper voice {name} (once, then offline)...")
         VOICES_DIR.mkdir(exist_ok=True)
-        subprocess.run([sys.executable, "-m", "piper.download_voices",
+        import importlib.util
+        module = ("piper_tts" if importlib.util.find_spec("piper_tts") else "piper") + ".download_voices"
+        subprocess.run([sys.executable, "-m", module,
                         "--download-dir", str(VOICES_DIR), name], check=True)
     return model
 
@@ -2314,7 +2316,10 @@ def ensure_voice(name):
 def piper_synthesize(text, name, cfg, path, voices):
     """Write `text` as a WAV at `path` with the Piper voice `name`. `voices` is a
     dict used as cache of the loaded voices. Raises on failure."""
-    from piper import PiperVoice
+    try:
+        from piper_tts import PiperVoice  # piper-tts >= 1.9 (the 'piper' name is deprecated)
+    except ImportError:
+        from piper import PiperVoice
     if name not in voices:
         voices[name] = PiperVoice.load(ensure_voice(name))
     with wave.open(str(path), "wb") as fh:
@@ -2343,7 +2348,10 @@ def synthesize_cues(cues, out, folder):
             use_edge = False
     speed = float(out.get("tts_speed", 1.0))
     try:
-        from piper import SynthesisConfig
+        try:
+            from piper_tts import SynthesisConfig  # piper-tts >= 1.9
+        except ImportError:
+            from piper import SynthesisConfig
         cfg = SynthesisConfig(length_scale=1.0 / max(speed, 0.1))
     except ImportError:
         cfg = None  # piper_synthesize raises for each cue that needs it

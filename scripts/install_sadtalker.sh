@@ -16,7 +16,7 @@ SADTALKER_URL="${SADTALKER_URL:-https://github.com/OpenTalker/SadTalker.git}"
 SADTALKER_REF="${SADTALKER_REF:-ede53c597821f74383b1e5d4d217b1a18d36197d}"
 RELEASE_URL="${SADTALKER_RELEASE_URL:-https://github.com/OpenTalker/SadTalker/releases/download/v0.0.2-rc}"
 CPU_INDEX="${TORCH_CPU_INDEX:-https://download.pytorch.org/whl/cpu}"
-CUDA_INDEX="${TORCH_CUDA_INDEX:-https://download.pytorch.org/whl/cu121}"
+CUDA_INDEX="${TORCH_CUDA_INDEX:-https://download.pytorch.org/whl/cu128}"  # has torch 2.8.0
 PYTHON="${PYTHON:-python3}"
 LICENSES_FILE="$REPO_ROOT/THIRD_PARTY_LICENSES.md"
 
@@ -156,32 +156,125 @@ else
 fi
 
 # --- 3. Clone --------------------------------------------------------------------------
+# A full clone downloads the whole history plus the example videos and doc images, which is
+# slow and often aborted by GitHub ("curl 92 HTTP/2 stream ... CANCEL", "early EOF",
+# "invalid index-pack output"). Fetch only the pinned commit, without blobs up front, check
+# out everything except docs/ and examples/ (not used by inference), force HTTP/1.1, retry,
+# and remove the partial checkout after each failure so a rerun starts clean.
+GIT_NET=(-c http.version=HTTP/1.1 -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60)
+clone_sadtalker() {
+  local attempt
+  for attempt in 1 2 3 4; do
+    if git init --quiet "$TARGET" \
+       && git -C "$TARGET" remote add origin "$SADTALKER_URL" \
+       && git -C "$TARGET" "${GIT_NET[@]}" fetch --depth 1 --filter=blob:none origin "$SADTALKER_REF" \
+       && git -C "$TARGET" sparse-checkout set --no-cone '/*' '!/docs/' '!/examples/' \
+            '/docs/sadtalker_logo.png' \
+       && git -C "$TARGET" "${GIT_NET[@]}" checkout --quiet FETCH_HEAD; then
+      return 0
+    fi
+    echo "Download of SadTalker failed (attempt $attempt/4), retrying..." >&2
+    rm -rf "$TARGET"
+    sleep $((attempt * 5))
+  done
+  die "could not download $SADTALKER_URL at $SADTALKER_REF. Check your network and rerun."
+}
+
 step "Clone SadTalker (upstream) into $TARGET"
-if [ -d "$TARGET/.git" ]; then
+if [ -d "$TARGET/.git" ] && git -C "$TARGET" rev-parse --verify --quiet HEAD >/dev/null 2>&1; then
   echo "Already cloned, keeping it."
-elif [ -e "$TARGET" ] && [ -n "$(ls -A "$TARGET" 2>/dev/null)" ]; then
-  die "$TARGET exists and is not empty (not a git checkout). Remove it or use --dir."
 else
+  if [ -d "$TARGET/.git" ] && [ -z "$(ls -A "$TARGET" | grep -vx '\.git')" ]; then
+    echo "Removing the incomplete checkout left by a previous failed run."
+    run rm -rf "$TARGET"
+  elif [ -e "$TARGET" ] && [ -n "$(ls -A "$TARGET" 2>/dev/null)" ]; then
+    die "$TARGET exists and is not empty (not a git checkout). Remove it or use --dir."
+  fi
   run mkdir -p "$(dirname "$TARGET")"
-  run git clone "$SADTALKER_URL" "$TARGET"
-  run git -C "$TARGET" checkout --quiet "$SADTALKER_REF"
+  if [ "$DRY_RUN" -eq 1 ]; then
+    printf '[dry-run] shallow sparse fetch of %s at %s (without docs/ and examples/)\n' \
+      "$SADTALKER_URL" "$SADTALKER_REF"
+  else
+    clone_sadtalker
+  fi
 fi
 
 # --- 4. Virtual environment ------------------------------------------------------------
-step "Create the virtual environment in $TARGET/.venv"
-if [ -x "$VENV_PY" ]; then
-  echo "Already exists, keeping it."
+# SadTalker's pinned dependencies (numpy, scipy, scikit-image, basicsr...) have no
+# wheels for Python >= 3.12, so the venv uses CPython 3.11, as upstream's
+# scripts/setup-py311.sh does. uv downloads 3.11 when the system has none.
+READY_MARK="$TARGET/.venv/.record-meu-ready"
+SADTALKER_PYVER="3.11"
+HAVE_UV=0; command -v uv >/dev/null 2>&1 && HAVE_UV=1
+
+py_minor() { "$1" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null; }
+
+step "Create the virtual environment in $TARGET/.venv (Python $SADTALKER_PYVER)"
+if [ -x "$VENV_PY" ] && [ "$(py_minor "$VENV_PY")" = "$SADTALKER_PYVER" ]; then
+  echo "Already exists (Python $SADTALKER_PYVER), keeping it."
 else
-  run "$PYTHON" -m venv "$TARGET/.venv"
+  if [ -x "$VENV_PY" ]; then
+    [ -f "$READY_MARK" ] && die "$TARGET/.venv uses Python $(py_minor "$VENV_PY"), not $SADTALKER_PYVER. Remove it and rerun."
+    echo "Removing the unfinished venv with Python $(py_minor "$VENV_PY") (SadTalker needs $SADTALKER_PYVER)."
+    run rm -rf "$TARGET/.venv"
+  fi
+  if [ "$HAVE_UV" -eq 1 ]; then
+    run uv venv --seed --python "$SADTALKER_PYVER" "$TARGET/.venv"
+  elif [ "$(py_minor "$PYTHON")" = "$SADTALKER_PYVER" ]; then
+    run "$PYTHON" -m venv "$TARGET/.venv"
+  elif command -v "python$SADTALKER_PYVER" >/dev/null 2>&1; then
+    run "python$SADTALKER_PYVER" -m venv "$TARGET/.venv"
+  else
+    die "SadTalker needs Python $SADTALKER_PYVER. Install uv (https://docs.astral.sh/uv/) or python$SADTALKER_PYVER, or set PYTHON=/path/to/python$SADTALKER_PYVER."
+  fi
 fi
 
 # --- 5. Dependencies -------------------------------------------------------------------
-step "Install PyTorch ($DEVICE build)"
-run "$VENV_PY" -m pip install --upgrade pip
-run "$VENV_PY" -m pip install torch torchvision torchaudio --index-url "$TORCH_INDEX"
+# Downloads retry and wait longer on slow links. uv (parallel, resumes on retry) is used
+# when present, else pip.
+export UV_HTTP_TIMEOUT="${UV_HTTP_TIMEOUT:-300}" UV_HTTP_RETRIES="${UV_HTTP_RETRIES:-10}"
+pip_install() {
+  if [ "$HAVE_UV" -eq 1 ]; then
+    run uv pip install --python "$VENV_PY" "$@"
+  else
+    run "$VENV_PY" -m pip install --retries 10 --timeout 120 --resume-retries 10 "$@"
+  fi
+}
 
-step "Install SadTalker requirements"
-run "$VENV_PY" -m pip install -r "$TARGET/requirements.txt"
+# requirements-py311.txt pins the CUDA torch build and the nvidia-* / triton wheels
+# (several GB). Those lines are dropped; torch comes from the PyTorch index chosen above.
+TORCH_PINS=(torch==2.8.0 torchvision==0.23.0 torchaudio==2.8.0)
+REQS_FILTERED="$TARGET/.venv/requirements-record-meu.txt"
+BASICSR_REQ="$(grep -m1 '^basicsr @' "$TARGET/requirements.txt" 2>/dev/null || true)"
+
+if [ -f "$READY_MARK" ]; then
+  step "Dependencies"
+  echo "Already installed, keeping them (remove $READY_MARK to reinstall)."
+else
+  step "Install PyTorch ($DEVICE build: ${TORCH_PINS[*]})"
+  if [ "$HAVE_UV" -eq 0 ]; then  # --resume-retries needs pip >= 25.1
+    run "$VENV_PY" -m pip install --retries 10 --timeout 120 --upgrade "pip>=25.1"
+  fi
+  pip_install "${TORCH_PINS[@]}" --index-url "$TORCH_INDEX"
+
+  step "Install SadTalker requirements (requirements-py311.txt, without torch/CUDA pins)"
+  if [ "$DRY_RUN" -eq 1 ]; then
+    echo "[dry-run] filter $TARGET/requirements-py311.txt -> $REQS_FILTERED"
+  else
+    [ -f "$TARGET/requirements-py311.txt" ] || die "$TARGET/requirements-py311.txt is missing (SADTALKER_REF too old?)"
+    [ -n "$BASICSR_REQ" ] || die "no 'basicsr @' line in $TARGET/requirements.txt"
+    grep -vE '^(torch|torchvision|torchaudio|triton|nvidia-)' "$TARGET/requirements-py311.txt" \
+      > "$REQS_FILTERED"
+  fi
+  # BasicSR (patched upstream revision) imports torch in setup.py: build it without
+  # isolation, against the torch installed above, without the CUDA extensions.
+  pip_install setuptools==80.10.2 wheel==0.48.0 cython==3.3.2
+  export BASICSR_EXT=False
+  pip_install --no-build-isolation "${BASICSR_REQ:-basicsr}"
+  pip_install -r "$REQS_FILTERED"
+  run "$VENV_PY" -c "import torch, torchvision, basicsr, face_alignment, safetensors; print('torch', torch.__version__)"
+  run touch "$READY_MARK"
+fi
 
 # --- 6. Checkpoints --------------------------------------------------------------------
 step "Download checkpoints into $TARGET/checkpoints"
