@@ -15,7 +15,8 @@ Any step can be "hidden": it is executed but cut out of the final video
 saved in the scenario.
 
 Setup
-    pip install playwright imageio-ffmpeg   # imageio-ffmpeg = bundled ffmpeg fallback
+    uv venv .venv && source .venv/bin/activate
+    uv pip install -r requirements.txt      # includes playwright, imageio-ffmpeg (bundled ffmpeg fallback)
     playwright install chromium             # only if no local Chromium (see browser_path)
 
 Run

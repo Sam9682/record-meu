@@ -1,5 +1,5 @@
 # Helpers for the optional AI speaker feature (speaker_engine = "ai").
-# Not needed by the Recorder itself: install with `pip install -r requirements-ai.txt`
+# Not needed by the Recorder itself: install with `uv pip install -r requirements-ai.txt`
 # only on the machine that runs the remote reference server (speaker_ai/remote_server.py)
 # or the install script (scripts/install_sadtalker.sh).
 #

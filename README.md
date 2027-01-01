@@ -14,10 +14,14 @@ target, timing and output settings, and an ordered list of **steps**.
 
 ## Installation
 
+The tooling is installed with [uv](https://docs.astral.sh/uv/getting-started/installation/)
+(for example `curl -LsSf https://astral.sh/uv/install.sh | sh`, or
+`powershell -c "irm https://astral.sh/uv/install.ps1 | iex"` on Windows).
+
 ```bash
-python -m venv venv
-# Windows: .\venv\Scripts\Activate.ps1    Linux/macOS: source venv/bin/activate
-pip install -r requirements.txt
+uv venv .venv
+# Windows: .\.venv\Scripts\Activate.ps1    Linux/macOS: source .venv/bin/activate
+uv pip install -r requirements.txt
 playwright install chromium   # only if no local Chromium is set in output.browser_path
 ```
 
@@ -217,9 +221,9 @@ are available, chosen by the `tts_engine` output setting:
 
 - `edge` (default): natural Microsoft neural voices through
   [edge-tts](https://github.com/rany2/edge-tts). Free, no API key, but it
-  **needs an Internet connection**. Requires `pip install edge-tts`.
+  **needs an Internet connection**. Requires `uv pip install edge-tts`.
 - `piper`: [Piper](https://github.com/OHF-Voice/piper1-gpl), fully **offline**
-  but more robotic. Requires `pip install piper-tts`.
+  but more robotic. Requires `uv pip install piper-tts`.
 
 Piper remains the offline option and the automatic fallback: if `edge-tts` is
 not installed, or if a request to Edge fails (no Internet, service error), a
@@ -312,7 +316,7 @@ is loud, and rests when it is silent. It is **not lip sync**, the mouth does not
 move. Without any `speech` in the scenario the photo is shown without movement.
 
 The overlay is added to the **MP4 only**, the GIF has no speaker (and no
-sound). It needs **Pillow** (`pip install pillow`, listed in
+sound). It needs **Pillow** (`uv pip install pillow`, listed in
 `requirements.txt`). If Pillow is missing, the photo can't be found or decoded,
 or ffmpeg fails, a warning is printed and the MP4 is kept without the overlay.
 
@@ -347,10 +351,12 @@ scripts/install_sadtalker.sh --cpu
 
 The script lists the licenses and asks you to confirm them (skip the question
 with `--yes`). It then clones SadTalker into `tools/SadTalker` (git-ignored),
-creates `tools/SadTalker/.venv`, installs the CPU build of PyTorch and
-SadTalker's requirements, and downloads the weights. Add `--with-512` for the
-512 px weights, `--dir PATH` to install elsewhere, `--dry-run` to only print
-the steps. It needs `git`, `python3` and `curl` or `wget`. Then set:
+creates `tools/SadTalker/.venv` with `uv venv`, installs the CPU build of
+PyTorch and SadTalker's requirements with `uv pip`, and downloads the weights.
+Add `--with-512` for the 512 px weights, `--dir PATH` to install elsewhere,
+`--dry-run` to only print the steps. It needs `git`, [uv](https://docs.astral.sh/uv/)
+and `curl` or `wget`. uv downloads Python 3.11 (the version SadTalker needs)
+when the system has none. Then set:
 
 ```json
 "output": { "speaker": true, "speaker_engine": "ai", "speaker_ai_device": "cpu" }

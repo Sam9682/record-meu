@@ -17,7 +17,6 @@ SADTALKER_REF="${SADTALKER_REF:-ede53c597821f74383b1e5d4d217b1a18d36197d}"
 RELEASE_URL="${SADTALKER_RELEASE_URL:-https://github.com/OpenTalker/SadTalker/releases/download/v0.0.2-rc}"
 CPU_INDEX="${TORCH_CPU_INDEX:-https://download.pytorch.org/whl/cpu}"
 CUDA_INDEX="${TORCH_CUDA_INDEX:-https://download.pytorch.org/whl/cu128}"  # has torch 2.8.0
-PYTHON="${PYTHON:-python3}"
 LICENSES_FILE="$REPO_ROOT/THIRD_PARTY_LICENSES.md"
 
 # Weights needed by the default inference (inference.py: --size 256, mapping_00109 for
@@ -54,8 +53,8 @@ Options:
   --with-512     Also download the 512 px weights (--speaker_ai_resolution 512).
   --help, -h     Show this help.
 
-Environment: PYTHON (interpreter for the venv, default python3), SADTALKER_REF,
-SADTALKER_URL, TORCH_CPU_INDEX, TORCH_CUDA_INDEX.
+Environment: SADTALKER_REF, SADTALKER_URL, TORCH_CPU_INDEX, TORCH_CUDA_INDEX.
+Requires uv (https://docs.astral.sh/uv/), which also downloads Python 3.11 if needed.
 Licenses: $LICENSES_FILE
 EOF
 }
@@ -139,7 +138,7 @@ fi
 # --- 2. Prerequisites ------------------------------------------------------------------
 step "Check prerequisites"
 MISSING=()
-for tool in git "$PYTHON"; do
+for tool in git uv; do
   command -v "$tool" >/dev/null 2>&1 || MISSING+=("$tool")
 done
 if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
@@ -152,7 +151,7 @@ if [ ${#MISSING[@]} -gt 0 ]; then
     die "missing tools: ${MISSING[*]}"
   fi
 else
-  echo "git, $PYTHON and a downloader found."
+  echo "git, uv and a downloader found."
 fi
 
 # --- 3. Clone --------------------------------------------------------------------------
@@ -205,7 +204,6 @@ fi
 # scripts/setup-py311.sh does. uv downloads 3.11 when the system has none.
 READY_MARK="$TARGET/.venv/.record-meu-ready"
 SADTALKER_PYVER="3.11"
-HAVE_UV=0; command -v uv >/dev/null 2>&1 && HAVE_UV=1
 
 py_minor() { "$1" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null; }
 
@@ -218,27 +216,14 @@ else
     echo "Removing the unfinished venv with Python $(py_minor "$VENV_PY") (SadTalker needs $SADTALKER_PYVER)."
     run rm -rf "$TARGET/.venv"
   fi
-  if [ "$HAVE_UV" -eq 1 ]; then
-    run uv venv --seed --python "$SADTALKER_PYVER" "$TARGET/.venv"
-  elif [ "$(py_minor "$PYTHON")" = "$SADTALKER_PYVER" ]; then
-    run "$PYTHON" -m venv "$TARGET/.venv"
-  elif command -v "python$SADTALKER_PYVER" >/dev/null 2>&1; then
-    run "python$SADTALKER_PYVER" -m venv "$TARGET/.venv"
-  else
-    die "SadTalker needs Python $SADTALKER_PYVER. Install uv (https://docs.astral.sh/uv/) or python$SADTALKER_PYVER, or set PYTHON=/path/to/python$SADTALKER_PYVER."
-  fi
+  run uv venv --seed --python "$SADTALKER_PYVER" "$TARGET/.venv"
 fi
 
 # --- 5. Dependencies -------------------------------------------------------------------
-# Downloads retry and wait longer on slow links. uv (parallel, resumes on retry) is used
-# when present, else pip.
+# uv downloads in parallel and resumes on retry. Raise its timeouts for slow links.
 export UV_HTTP_TIMEOUT="${UV_HTTP_TIMEOUT:-300}" UV_HTTP_RETRIES="${UV_HTTP_RETRIES:-10}"
 pip_install() {
-  if [ "$HAVE_UV" -eq 1 ]; then
-    run uv pip install --python "$VENV_PY" "$@"
-  else
-    run "$VENV_PY" -m pip install --retries 10 --timeout 120 --resume-retries 10 "$@"
-  fi
+  run uv pip install --python "$VENV_PY" "$@"
 }
 
 # requirements-py311.txt pins the CUDA torch build and the nvidia-* / triton wheels
@@ -252,9 +237,6 @@ if [ -f "$READY_MARK" ]; then
   echo "Already installed, keeping them (remove $READY_MARK to reinstall)."
 else
   step "Install PyTorch ($DEVICE build: ${TORCH_PINS[*]})"
-  if [ "$HAVE_UV" -eq 0 ]; then  # --resume-retries needs pip >= 25.1
-    run "$VENV_PY" -m pip install --retries 10 --timeout 120 --upgrade "pip>=25.1"
-  fi
   pip_install "${TORCH_PINS[@]}" --index-url "$TORCH_INDEX"
 
   step "Install SadTalker requirements (requirements-py311.txt, without torch/CUDA pins)"
