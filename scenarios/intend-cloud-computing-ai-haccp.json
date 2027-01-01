@@ -42,10 +42,10 @@
     "music_volume": 0.30,
     "speaker": true,
     "speaker_folder": "photo-speaker",
-    "speaker_photo": "Sam01.jpeg",
+    "speaker_photo": "Sam06.jpeg",
     "speaker_position": "bottom-right",
-    "speaker_size": 18,
-    "speaker_margin": 20,
+    "speaker_size": 10,
+    "speaker_margin": 12,
     "speaker_motion": 1.0,
     "speaker_engine": "ai",
     "speaker_ai_backend": "sadtalker",
@@ -57,7 +57,7 @@
     "speaker_ai_pose_style": 0,
     "speaker_ai_resolution": 256,
     "speaker_ai_cache": true,
-    "speaker_ai_timeout_min": 60,
+    "speaker_ai_timeout_min": 120,
     "speaker_ai_batch": false
   },
   "steps": [
@@ -74,29 +74,31 @@
       "subtitle": "CHATGPT remplace vos interfaces WEB dans un restaurant",
       "speech": "Restaurateurs, utilisez tchate G P T pour utiliser vos applications", 
       "speech_language": "fr-FR",
-      "speech_voice": "female",
+      "speech_voice": "male",
       "seconds": 5,
       "font_size": 64,
       "typewriter": false,
       "typewriter_ms": 70,
       "hide": false,
-      "display_3_dots_moving": true
+      "display_3_dots_moving": true,
+      "speaker_ai_batch": true
     },
     {
       "type": "type",
       "selector": "div.ProseMirror[role='textbox']",
       "text": "HACCP, liste les températures enregistrées",
-      "bubble": "Utilise le micro et dit à CHATGPT : « liste les températures enregistrées »",
+      "bubble": "Utilise le micro et dit à CHATGPT : « liste les températures enregistrées des frigos »",
       "bubble_target": "div.ProseMirror[role='textbox']",
       "bubble_position": "auto",
       "bubble_seconds": 3,
       "secret": false,
       "press_enter": true,
       "wait_answer": true,
-      "speech": "Dit à tchate G P T de lister les températures enregistrées", 
+      "speech": "Dit à tchate G P T de lister les températures enregistrées des frigos", 
       "speech_language": "fr-FR",
-      "speech_voice": "female",
-      "hide": false
+      "speech_voice": "male",
+      "hide": false,
+      "speaker_ai_batch": true
     },
     {
       "type": "scroll",
@@ -107,17 +109,18 @@
       "type": "type",
       "selector": "div.ProseMirror[role='textbox']",
       "text": "La température du frigo 1 est de 3 degrés",
-      "bubble": "Utilise le micro et dit à CHATGPT : « température du frigo 1 est de 3 degrés »",
+      "bubble": "Utilise le micro et dit à CHATGPT : « la température du frigo 1 est de 3 degrés »",
       "bubble_target": "div.ProseMirror[role='textbox']",
       "bubble_position": "auto",
       "bubble_seconds": 3,
       "speech": "Dit à tchate G P T que la température du frigo 1 est de 3 degrés actuellement", 
       "speech_language": "fr-FR",
-      "speech_voice": "female",
+      "speech_voice": "male",
       "hide": false,
       "press_enter": true,
       "wait_answer": true,
-      "display_3_dots_moving": true
+      "display_3_dots_moving": true,
+      "speaker_ai_batch": true
     },
     {
       "type": "scroll",
@@ -134,7 +137,8 @@
       "bubble_seconds": 3,
       "speech": "Maintenant accédons au back-inde, l'ancienne informatique de type site web", 
       "speech_language": "fr-FR",
-      "speech_voice": "female"
+      "speech_voice": "male",
+      "speaker_ai_batch": true
     },
     {
       "type": "goto",
@@ -164,8 +168,9 @@
       "seconds": 4,
       "speech": "le back inde dans le claoud enregistre les données dans une base de données sauvegardée", 
       "speech_language": "fr-FR",
-      "speech_voice": "female",
-      "hide": false
+      "speech_voice": "male",
+      "hide": false,
+      "speaker_ai_batch": false
     },
     {
       "type": "click",
@@ -178,8 +183,9 @@
       "seconds": 5,
       "speech": "les informations dictées à tchate G P T sont archivées dans un seveur du cloud sécurisé", 
       "speech_language": "fr-FR",
-      "speech_voice": "female",
-      "hide": false
+      "speech_voice": "male",
+      "hide": false,
+      "speaker_ai_batch": false
     }
   ]
 }
