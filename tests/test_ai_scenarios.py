@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-_spec = importlib.util.spec_from_file_location("record_meu", ROOT / "record-meu.py")
+_spec = importlib.util.spec_from_file_location("record_meu", ROOT / "recmeu.py")
 record_meu = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(record_meu)
 

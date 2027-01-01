@@ -10,7 +10,15 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-SCRIPT_DIR = Path(__file__).resolve().parent
+
+
+def work_dir() -> Path:
+    """Folder holding the user's scenarios/, videos/, music/... : $RECMEU_HOME when
+    set, else the current directory (see `recmeu init`)."""
+    return Path(os.environ.get("RECMEU_HOME") or Path.cwd()).resolve()
+
+
+SCRIPT_DIR = work_dir()
 BATCH_DIR = SCRIPT_DIR / ".cache" / "speaker-ai-batch"
 
 _warned: set = set()
@@ -154,20 +162,13 @@ def select_manifests(queue_dir: Path | None = None, only: Path | None = None) ->
 # ---------------------------------------------------------------- batch run
 
 def _load_recorder():
-    """The record-meu.py module (its name has a hyphen): reuse the running
-    script when it is the one, else load the file once."""
-    import importlib.util
+    """The recmeu module: reuse the running script when it is the one."""
+    import importlib
     import sys
     main = sys.modules.get("__main__")
     if main is not None and hasattr(main, "overlay_windows") and hasattr(main, "find_ffmpeg"):
         return main
-    mod = sys.modules.get("record_meu")
-    if mod is None:
-        spec = importlib.util.spec_from_file_location("record_meu", SCRIPT_DIR / "record-meu.py")
-        mod = importlib.util.module_from_spec(spec)
-        sys.modules["record_meu"] = mod
-        spec.loader.exec_module(mod)
-    return mod
+    return importlib.import_module("recmeu")
 
 
 def _job_wav(job: dict) -> Path:

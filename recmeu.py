@@ -15,14 +15,14 @@ Any step can be "hidden": it is executed but cut out of the final video
 saved in the scenario.
 
 Setup
-    uv venv .venv && source .venv/bin/activate
-    uv pip install -r requirements.txt      # includes playwright, imageio-ffmpeg (bundled ffmpeg fallback)
+    uv tool install git+https://github.com/Sam9682/record-meu.git
+    recmeu init .                           # create scenarios/ videos/ music/ photo-speaker/
     playwright install chromium             # only if no local Chromium (see browser_path)
 
 Run
-    python record-meu.py                       # menu on scenarios/oracle.json
-    python record-meu.py scenarios/x.json      # menu on another scenario
-    python record-meu.py scenarios/x.json --run   # record directly, no menu
+    recmeu                       # menu on scenarios/oracle.json
+    recmeu scenarios/x.json      # menu on another scenario
+    recmeu scenarios/x.json --run   # record directly, no menu
 """
 import argparse
 import base64
@@ -48,9 +48,12 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from playwright.sync_api import sync_playwright, Error as PlaywrightError
-from speaker_batch import effective_batch_flag  # pure logic, no heavy imports
+from speaker_batch import effective_batch_flag, work_dir  # pure logic, no heavy imports
 
-SCRIPT_DIR = Path(__file__).resolve().parent
+# Code folder (where the package is installed) and work folder (the user's
+# scenarios/, videos/, music/...: $RECMEU_HOME, else the current directory).
+CODE_DIR = Path(__file__).resolve().parent
+SCRIPT_DIR = work_dir()
 SCENARIO_DIR = SCRIPT_DIR / "scenarios"
 DEFAULT_SCENARIO = SCENARIO_DIR / "oracle.json"
 VIDEO_DIR = SCRIPT_DIR / "videos"
@@ -2839,7 +2842,7 @@ def _add_speaker_windows(ffmpeg, mp4, tmp, out, narration_wav, plan, photo,
         return
     print(f"    {len(jobs)} AI speaker clip(s) pending (batch mode). "
           "Generate them with:")
-    print("      python record-meu.py --run-batch")
+    print("      recmeu --run-batch")
 
     talk_dir = mp4.with_name(mp4.stem + "_talking")
     talk_dir.mkdir(exist_ok=True)
@@ -3201,20 +3204,67 @@ def scenario_help():
         '      "bubble": "We ask the oracle", "bubble_target": "textarea"}]}',
         "",
         "examples:",
-        "  python record-meu.py                      menu on scenarios/oracle.json",
-        "  python record-meu.py scenarios/x.json     menu on another scenario",
-        "  python record-meu.py scenarios/x.json --run   record directly, no menu",
+        "  recmeu                      menu on scenarios/oracle.json",
+        "  recmeu scenarios/x.json     menu on another scenario",
+        "  recmeu scenarios/x.json --run   record directly, no menu",
         "",
-        "  ./record-meu.sh accepts the same arguments (Linux / macOS / WSL). It uses",
-        "  the project's .venv when there is one, else python3:",
+        "  recmeu init [DIR]                         create scenarios/, videos/, music/,",
+        "                                            photo-speaker/ in DIR (default: .)",
+        "",
+        "  Files are read from / written to the current folder (or $RECMEU_HOME).",
+        "  ./record-meu.sh (repository checkout) accepts the same arguments (Linux /",
+        "  macOS / WSL). It uses the project's .venv when there is one, else python3:",
         "  ./record-meu.sh                           menu on scenarios/oracle.json",
         "  ./record-meu.sh scenarios/x.json --run    record directly, no menu",
     ]
     return "\n".join(out)
 
 
+INIT_FOLDERS = ("scenarios", "videos", "music", "photo-speaker")
+
+
+def _data_dir(name):
+    """Bundled starter files: recmeu_data/<name> once installed, else the repo folder."""
+    for base in (CODE_DIR / "recmeu_data", CODE_DIR):
+        if (base / name).exists():
+            return base / name
+    return None
+
+
+def init_workspace(target="."):
+    """recmeu init [DIR]: create scenarios/, videos/, music/ and photo-speaker/ in DIR
+    and copy the example scenarios. Existing files are never overwritten."""
+    root = Path(target).expanduser().resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    for name in INIT_FOLDERS:
+        (root / name).mkdir(exist_ok=True)
+    copied = 0
+    src = _data_dir("scenarios")
+    if src:
+        for f in sorted(src.glob("*.json")):
+            dest = root / "scenarios" / f.name
+            if not dest.exists():
+                shutil.copyfile(f, dest)
+                copied += 1
+    note = _data_dir("music/README.md")
+    if note and not (root / "music" / "README.md").exists():
+        shutil.copyfile(note, root / "music" / "README.md")
+    print(f"Workspace ready in {root}")
+    print(f"  folders  : {', '.join(n + '/' for n in INIT_FOLDERS)}")
+    print(f"  scenarios: {copied} example(s) copied")
+    print(f"Next: cd {root} && recmeu    (or set RECMEU_HOME={root})")
+    return 0
+
+
 def main():
     global HEADLESS
+    if sys.argv[1:2] == ["init"]:
+        if len(sys.argv) > 3 or sys.argv[2:3] in (["-h"], ["--help"]):
+            print("usage: recmeu init [DIR]\n\nCreate scenarios/, videos/, music/ and "
+                  "photo-speaker/ in DIR (default: current folder) and copy the "
+                  "example scenarios. Existing files are kept.")
+            sys.exit(0 if len(sys.argv) == 3 else 2)
+        sys.exit(init_workspace(sys.argv[2] if len(sys.argv) == 3 else "."))
     ap = argparse.ArgumentParser(
         description="Automate and record a web, VS Code or terminal demo from a "
                     "JSON scenario, then export it as MP4 and/or GIF.",

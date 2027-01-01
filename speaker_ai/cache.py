@@ -15,8 +15,10 @@ from typing import Callable, Optional
 
 from .base import AnimationParams
 
-# Folder next to the script (the repository root, parent of this package).
-CACHE_DIR = Path(__file__).resolve().parent.parent / ".cache" / "speaker-ai"
+# Cache in the work folder ($RECMEU_HOME, else the current directory).
+from speaker_batch import work_dir
+
+CACHE_DIR = work_dir() / ".cache" / "speaker-ai"
 
 
 def _sha256_file(path: Path) -> str:

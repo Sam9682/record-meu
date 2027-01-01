@@ -1,6 +1,6 @@
 # record-meu: scripted demo recorder
 
-`record-meu.py` plays a scripted demo, records it, and exports a ready-to-share
+`recmeu` plays a scripted demo, records it, and exports a ready-to-share
 **MP4** and/or **GIF**, for example for a LinkedIn post. It can drive:
 
 | Target       | What is recorded                                                   |
@@ -19,10 +19,35 @@ The tooling is installed with [uv](https://docs.astral.sh/uv/getting-started/ins
 `powershell -c "irm https://astral.sh/uv/install.ps1 | iex"` on Windows).
 
 ```bash
+uv tool install git+https://github.com/Sam9682/record-meu.git
+playwright install chromium   # only if no local Chromium is set in output.browser_path
+```
+
+This puts the `recmeu` command on your PATH. To update it later, run
+`uv tool upgrade record-meu`.
+
+### Create a workspace
+
+`recmeu` reads and writes files in the current folder (or in `$RECMEU_HOME`
+when set). Create the folders it expects with `recmeu init`:
+
+```bash
+mkdir my-demos && cd my-demos
+recmeu init .        # or: recmeu init my-demos
+```
+
+This creates `scenarios/` (with the example scenarios), `videos/`, `music/`
+and `photo-speaker/` under the given folder. Existing files are never
+overwritten, so it is safe to run again.
+
+### Development install
+
+```bash
+git clone https://github.com/Sam9682/record-meu.git && cd record-meu
 uv venv .venv
 # Windows: .\.venv\Scripts\Activate.ps1    Linux/macOS: source .venv/bin/activate
-uv pip install -r requirements.txt
-playwright install chromium   # only if no local Chromium is set in output.browser_path
+uv pip install -r requirements-dev.txt
+python -m pytest
 ```
 
 To convert the recording you need **ffmpeg**. The script uses the `ffmpeg` on
@@ -32,13 +57,13 @@ finds neither, it keeps the raw `.webm` recording.
 ## Usage
 
 ```bash
-python record-meu.py                                  # interactive menu on scenarios/oracle.json
-python record-meu.py scenarios/openstack-powershell.json   # menu on another scenario
-python record-meu.py scenarios/openstack-powershell.json --run   # record directly, no menu
+recmeu                                  # interactive menu on scenarios/oracle.json
+recmeu scenarios/openstack-powershell.json   # menu on another scenario
+recmeu scenarios/openstack-powershell.json --run   # record directly, no menu
 ```
 
-On Linux, macOS or WSL you can use the wrapper `record-meu.sh` instead of
-`python record-meu.py`. It takes the same arguments, uses the project's `.venv`
+In a repository checkout on Linux, macOS or WSL you can use the wrapper
+`record-meu.sh` instead of `recmeu`. It takes the same arguments, uses the project's `.venv`
 when there is one (otherwise `python3`, or the interpreter in `$PYTHON`), and
 can be called from any directory:
 
@@ -514,7 +539,7 @@ and in `--help`. Scenarios without these keys keep the previous behavior.
    without any speaker overlay) and a manifest in
    `.cache/speaker-ai-batch/<name>-<date>/`, then prints the number of pending
    clips and the command to run.
-2. Later, run `python record-meu.py --run-batch`. For each pending step it
+2. Later, run `recmeu --run-batch`. For each pending step it
    generates the AI clip, then rebuilds the final MP4 from the base copy, with
    each clip drawn during its step (position, size and margin come from the
    settings saved in the manifest). The audio and the length do not change.

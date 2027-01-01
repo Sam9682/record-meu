@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT))
 pytest.importorskip("PIL")
 from PIL import Image  # noqa: E402
 
-_spec = importlib.util.spec_from_file_location("record_meu_integration", ROOT / "record-meu.py")
+_spec = importlib.util.spec_from_file_location("record_meu_integration", ROOT / "recmeu.py")
 rm = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(rm)
 

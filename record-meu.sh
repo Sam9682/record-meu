@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run record-meu.py, using the project's virtualenv when there is one.
+# Run recmeu.py, using the project's virtualenv when there is one.
 # All arguments are passed through (scenario file, --run, --help...).
 set -euo pipefail
 
@@ -11,4 +11,5 @@ else
     PYTHON="${PYTHON:-python3}"
 fi
 
-exec "$PYTHON" "$DIR/record-meu.py" "$@"
+export RECMEU_HOME="${RECMEU_HOME:-$DIR}"
+exec "$PYTHON" "$DIR/recmeu.py" "$@"

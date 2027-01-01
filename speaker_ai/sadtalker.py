@@ -16,8 +16,10 @@ from pathlib import Path
 from .base import AnimationBackend, AnimationParams
 from .registry import register
 
-ROOT = Path(__file__).resolve().parent.parent
-LICENSE_REGISTER = ROOT / "THIRD_PARTY_LICENSES.md"
+from speaker_batch import work_dir
+
+ROOT = work_dir()  # relative speaker_ai_path values are relative to the work folder
+LICENSE_REGISTER = "THIRD_PARTY_LICENSES.md (https://github.com/Sam9682/record-meu)"
 DEFAULT_PATH = "tools/SadTalker"
 SCRIPT_NAME = "inference.py"
 INSTALL_HINT = ("run scripts/install_sadtalker.sh (see README, section AI animated speaker) "

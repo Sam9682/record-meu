@@ -1,0 +1,34 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "record-meu"
+version = "0.1.0"
+description = "Scripted demo recorder: plays a scenario and exports MP4 / GIF"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    "playwright>=1.40",
+    "imageio-ffmpeg>=0.4",
+    "piper-tts>=1.3",
+    "edge-tts>=6.1",
+    "pillow>=10.0",
+]
+
+[project.urls]
+Repository = "https://github.com/Sam9682/record-meu"
+
+[project.scripts]
+recmeu = "recmeu:main"
+
+[tool.hatch.build.targets.wheel]
+include = ["recmeu.py", "speaker_batch.py", "speaker_ai/**/*.py"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"scenarios" = "recmeu_data/scenarios"
+"music/README.md" = "recmeu_data/music/README.md"
+
+[tool.hatch.build.targets.sdist]
+include = ["recmeu.py", "speaker_batch.py", "speaker_ai", "scenarios", "music/README.md",
+           "README.md", "THIRD_PARTY_LICENSES.md", "requirements*.txt"]

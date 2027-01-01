@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SCENARIO = ROOT / "scenarios" / "intend-cloud-computing-ai-haccp.json"
 
-_spec = importlib.util.spec_from_file_location("record_meu", ROOT / "record-meu.py")
+_spec = importlib.util.spec_from_file_location("record_meu", ROOT / "recmeu.py")
 record_meu = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(record_meu)
 

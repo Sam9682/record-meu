@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 LOAD = textwrap.dedent("""
     import importlib.util, sys
-    spec = importlib.util.spec_from_file_location("record_meu_smoke", r"{root}/record-meu.py")
+    spec = importlib.util.spec_from_file_location("record_meu_smoke", r"{root}/recmeu.py")
     rm = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(rm)
 """)

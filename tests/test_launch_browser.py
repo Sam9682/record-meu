@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 from hypothesis import given, settings, strategies as st
 
 ROOT = Path(__file__).resolve().parent.parent
-_spec = importlib.util.spec_from_file_location("record_meu", ROOT / "record-meu.py")
+_spec = importlib.util.spec_from_file_location("record_meu", ROOT / "recmeu.py")
 record_meu = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(record_meu)
 
@@ -26,7 +26,7 @@ def make_scenario(width, height, ignore_https, browser_path):
     height=st.integers(240, 2160),
     ignore_https=st.booleans(),
     headless=st.booleans(),
-    browser_path=st.sampled_from(["", "/nonexistent/chrome", str(ROOT / "record-meu.py")]),
+    browser_path=st.sampled_from(["", "/nonexistent/chrome", str(ROOT / "recmeu.py")]),
 )
 def test_launch_has_no_automation_signals(width, height, ignore_https, headless, browser_path):
     p = MagicMock()
@@ -47,7 +47,7 @@ def test_launch_has_no_automation_signals(width, height, ignore_https, headless,
     height=st.integers(240, 2160),
     ignore_https=st.booleans(),
     headless=st.booleans(),
-    browser_path=st.sampled_from(["", "/nonexistent/chrome", str(ROOT / "record-meu.py")]),
+    browser_path=st.sampled_from(["", "/nonexistent/chrome", str(ROOT / "recmeu.py")]),
 )
 def test_launch_and_context_settings_preserved(width, height, ignore_https, headless, browser_path):
     p = MagicMock()
